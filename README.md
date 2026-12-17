@@ -1,102 +1,96 @@
 # Roundtable Agent
-**A Windows meeting companion for people who want to see what the assistant heard and decide what it shares.**
 
-[Getting started](#getting-started) · [Evidence](#what-we-tested) · [Contributing](#contributing)
+**Local meeting transcription for Windows with AI notes you can trace back to the conversation.**
 
-> **Developer preview.** This project can help during a call you attend. It cannot independently join a Teams or Zoom meeting. Test your own microphone, source selection and transcription before relying on it.
+Someone proposes an idea. Did anyone agree to it? Ask a recorder, a skeptic and a facilitator to read the same turns. Open a draft and choose **Show in transcript** to inspect the words behind it. If those words change, the panel asks for a fresh review.
 
-## One meeting, three inputs
+[Try the offline demo](docs/demo.html) · [Run locally](#run-locally) · [Speech benchmarks](#speech-benchmarks) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-| Input | Workflow | Boundary |
-|---|---|---|
-| Room | Select a microphone in Meeting companion, then Record | Separate from computer audio |
-| Online | Choose shared audio and select a tab with sound | The browser asks you to choose the source |
-| Visual | Read a slide, picture or camera frame, then review the still | Windows text recognition stays local. Sending a reviewed image to a model is a separate action |
+![Offline evidence demo showing a proposal, the matching speaker turn and a disputed phrase](docs/preview.png)
 
-Use a phone as an input when Windows exposes it as a connected camera or microphone. Independent phone attendance is a planned test. Separate audio tracks indicate sources, not individual speakers.
+Download [demo.html](docs/demo.html) and open it locally. Try a missing quote, a disputed phrase or two identical matches. Paste your own example to test the matching rule. This standalone demo makes no network requests and runs no models.
 
-Search this meeting without a model. With a qualified local model, choose a role, ask a question and review the draft. The assistant can challenge an assumption, facilitate discussion or suggest alternatives. Never treat a transcript as authorization for an external action.
+## What you can do
 
-## Getting started
+| During a meeting | How it works |
+| --- | --- |
+| Record a room, a browser call or both | Choose microphone and shared audio separately beside **Record**. Chrome or Edge controls which sources offer sound. Use headphones to limit echo. |
+| Follow speakers | Optional CPU speech recognition pairs Qwen3-ASR with Nemotron Sortformer diarization. Speaker labels are anonymous within a capture. Overlap can hide words. |
+| Check a slide or whiteboard | Review a still from a shared window, image or camera. Windows OCR extracts text. A separately enabled vision model can receive the selected frame and up to six recent turns. |
+| Review what was said | Search locally, import WebVTT into an empty meeting, compare original and refined wording, or request three draft readings. The panel omits flagged disputed speech. |
+| Connect an agent | Grant meeting access through the local Model Context Protocol (MCP) bridge. Search speech by revision, share selected documents and review proposals. Each accessible folder meeting needs its own grant. |
 
-Use Windows, Python 3.12, FFmpeg and Chrome or Edge. From PowerShell in the repository root:
+**Developer preview.** You attend the meeting and choose what to capture. There is no autonomous Teams or Zoom joiner, voice impersonation or independent phone participant. A phone works as an input if Windows exposes it as a camera or microphone. Physical hybrid capture, simultaneous translation and speaker accuracy in real rooms still need validation.
+
+## Run locally
+
+Use Windows, Python 3.12, FFmpeg on PATH and Chrome or Edge. In PowerShell, from a fresh clone, run
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-visual.txt
-.\.venv\Scripts\python.exe -m uvicorn meeting_stack.app:create_app --factory --host 127.0.0.1 --port 8765
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements.txt -r requirements-visual.txt
+& $py -m uvicorn meeting_stack.app:create_app --factory --host 127.0.0.1 --port 8765
 ```
 
-Open [the workspace](http://127.0.0.1:8765). This starts the notes and visual workspace. For speech, stop that instance first and run the following. The separate speech environment downloads upstream dependencies and model weights.
+Open [the workspace](http://127.0.0.1:8765). For a model-free test, create a meeting, open **Meeting companion**, import a permitted VTT and search for a phrase. Stop the server with Ctrl+C before changing speech backends.
+
+### Local speech and speaker diarization
+
+Review the [Qwen3-ASR export](https://huggingface.co/mccma/sherpa-onnx-qwen3-asr-0.6B-q8-2026-12-11/tree/b1f0cd6f992d8ab43abac98980b0dcee7992e9a1) and [Nemotron export](https://huggingface.co/trishtan/nemotron-3-diarization-onnx/tree/363f3c09898d45cfe3adbded4bf3f09f9ed4383a) licenses and helper code first. The download fetches nine pinned assets, including a Python helper. The launcher checks SHA-256 before use. Keep the directory writable only by trusted users.
 
 ```powershell
-.\scripts\Setup-ASR.ps1
-.\scripts\Start-MeetingStack.ps1 -Model base
+& $py -m pip install numpy onnxruntime==1.32.0 sherpa-onnx==2.0.4
+& $py -m meeting_stack.assets models --download
+& $py -m scripts.local_meeting models --port 8766
 ```
 
-### Optional local assistant
+Open [the speech workspace](http://127.0.0.1:8766). Confirm participant agreement, choose sources, record a short exchange and stop. Check the last words before closing. This experimental path processes eight-second windows plus context and inference time. It can miss short turns or repeat words at boundaries.
 
-Run an OpenAI-compatible local model in Ollama on port 11434 or llama.cpp on port 8080. Replace MODEL_ID with its exact served ID. Add `--vision` for image-capable models. No hosted account is required.
+For the separate [WhisperLiveKit](https://github.com/QuentinFuxa/WhisperLiveKit) path, run `.\scripts\Setup-ASR.ps1` then `.\scripts\Start-MeetingStack.ps1 -Model base`. This uses a separate environment and downloads model weights. Splitting microphone and shared sound alone does not identify speakers.
+
+### Local language and vision models
+
+Serve an installed model in Ollama on port 11434 or llama.cpp on port 8080. Replace `MODEL_ID` with its exact served name. Use `llamacpp` in place of `ollama` for that server. Append `--vision` only for an image-capable model.
 
 ```powershell
-.\.venv\Scripts\python.exe -m meeting_stack.setup_local ollama MODEL_ID --vision
+& $py -m meeting_stack.setup_local ollama MODEL_ID
 ```
 
-Restart the workspace after qualification. Seven synthetic questions check chat formatting and content. Two generated images check basic vision. An inconsistent model identity or wrong answer stops setup. Renew the connection check after 24 hours. Other task routes require their own qualification. The public preview has no preconfigured external providers.
+Restart the workspace. Seven synthetic tasks check structured chat replies. Vision adds two generated images. Refresh qualification after 24 hours. Open **Meeting companion** and select **Ask recorder, skeptic & facilitator**. These are three sequential calls to one chat model. They cannot browse, send messages or run shell commands. Other tasks need separate qualification.
 
-### What Freefall contributes
+The public registry starts with loopback endpoints and no model selected. The hosted OpenAI-compatible chat adapter has simulated tests for authorization, redirects, failures and timeouts. No commercial endpoint is enabled or certified here. Check your local server's own network settings.
 
-[Freefall](https://github.com/walidboulanouar/freefall/tree/4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee) provides frame change detection, downscaling, JPEG encoding, frame types and image-message formatting. Its [MIT notice](meeting_stack/freefall/LICENSE) travels with the source. Roundtable supplies the browser device controls, speech history, model checks and owner review. Desktop clicks and keyboard injection are excluded. [Lucide](static/vendor/lucide/LICENSE) supplies interface icons.
+## Speech benchmarks
 
-## Review a recorded meeting
+We used the full [MIT OpenCourseWare brainstorming workshop](https://ocw.mit.edu/courses/res-3-003-learn-to-build-your-own-videogame-with-the-unity-game-engine-and-microsoft-kinect-january-iap-2017/resources/collaboration-ideation-and-brainstorming/) as a development recording. Recognition ran **without captions**. The scorer used the publisher's English WebVTT afterward. Lower word error rate (WER) is better.
 
-1. Create a new empty meeting. Open **Meeting companion → Import captions** and choose a WebVTT file. Labels from the file are marked as captions. Imported records follow the meeting’s AI settings.
-2. Enter a phrase and select **Search this meeting**. This stays local. Granted MCP clients can also call `search_speech` for timestamped, revision-linked matches. Revocation applies to subsequent calls.
-3. With a qualified chat model, select **Ask recorder, skeptic & facilitator**. Three sequential calls read the same recent turns independently. Expand a response to inspect its source. Responses remain drafts. These requests have no web, shell or messaging tools.
+| Experiment | Duration | WER |
+| --- | --- | ---: |
+| Earlier best preprocessing on the short excerpt | 45 s | 66.7% |
+| Timed large-v3 on a later WebRTC excerpt | 45 s | 23.3% |
+| Single large-v3 offline pass with level adjustment | 28 min 49 s | 19.99% |
+| Five offline passes aligned by word edits | 28 min 49 s | **19.40%** |
+| [Pandemonium](https://github.com/BUTSpeechFIT/Pandemonium) joint transcription and diarization, best of four settings | 28 min 49 s | 35.69% |
 
-## What we tested
 
-The [MIT workshop](https://ocw.mit.edu/courses/res-3-003-learn-to-build-your-own-videogame-with-the-unity-game-engine-and-microsoft-kinect-january-iap-2017/resources/collaboration-ideation-and-brainstorming/) played through two local WebRTC peers. We measured received sound in both directions and decoded video. Return speech was a prepared WAV. [Results](REPLAY_EVIDENCE.json) include limitations. This is a transport test. Neither speaker accuracy nor live reasoning latency has been established.
+The offline vote made 186 substitutions, 173 deletions and 354 insertions across 3,676 reference words. We excluded 32 whole reference cues marked inaudible, which can count audible output as insertions. The five passes share a model. These results are specific to one recording and do not establish live latency or a sub-15% result.
 
-To reproduce, supply a short permitted MP4 and a reviewed WAV. The trial uses an isolated headless Chrome session. It does not open your physical microphone or camera.
+In a separate controlled mixture the detector flagged 34 of 76 overlapping frames at the default threshold. In an offline note experiment, 53 of 61 candidate notes had one exact text match. A match proves that words occur in the transcript. It cannot prove a decision, interpretation or complete idea coverage. See [earlier transport evidence](REPLAY_EVIDENCE.json).
+
+### Measure your own recording
+
+Use a permitted WebM with Opus audio. The [replay command](scripts/replay_local.py) runs the app WebSocket and SQLite store in a temporary workspace. It prints aggregate counts and optional English WER. It feeds audio as fast as possible, so elapsed time measures throughput. Omit `--reference` for a capture-only check.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install pytest playwright
-.\.venv\Scripts\python.exe -m pytest -q
-node --test tests/companion.test.cjs
-.\.venv\Scripts\python.exe -m scripts.browser_room_trial workshop.mp4 reply.wav
+& $py -m pip install "jiwer>=4,<5"
+& $py -m scripts.replay_local work/sample.webm models --reference work/reference.vtt
 ```
 
-### Recognition quality
+## How the parts fit
 
-The 45-second workshop excerpt exposed a serious failure. On a second replay the baseline missed the audience proposal. Word error was 76.7% against 30 audible caption words. The best of six preprocessing and voice-activity configurations still had 66.7% error. The same three-role review found the proposal when supplied with publisher captions. This small, noisy example is a regression fixture, not a population estimate.
+Browser MediaRecorder → per-source WebSocket → FFmpeg → [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and Sortformer → timestamped SQLite turns → search, review and scoped MCP access.
 
-For a matched comparison, use a 45-second clip starting at the beginning of the workshop, the corresponding full English caption file and a locally cached faster-whisper base model. The first command saves received audio locally. Run in an empty test directory within the checkout or change the output filename between runs.
+[Freefall](https://github.com/walidboulanouar/freefall/tree/4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee) supplies frame change detection, downscaling, JPEG encoding, frame types and image-message formatting. Its [MIT notice](meeting_stack/freefall/LICENSE) accompanies the source. Roundtable handles device selection, evidence and review. Desktop input automation is excluded. Icons come from [Lucide](static/vendor/lucide/LICENSE).
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-replay.txt
-.\.venv\Scripts\python.exe -m scripts.browser_room_trial workshop.mp4 reply.wav received.webm
-.\.venv\Scripts\python.exe -m scripts.score_workshop received.webm workshop.vtt
-```
-
-### Audio-only speaker replay
-
-On a fresh WebRTC replay of the same excerpt, leveled audio plus timed large-v3 transcription scored **7 errors in 30 words (23.3%)**. Only the scorer used captions. Two anonymous clusters followed the four reference turns in order. All three reviews recovered the proposed interaction. The last phrase was disputed and withheld from the panel. This is post-capture analysis on a development example. Overlap, live latency and the 15% word error goal remain open.
-
-For a local CPU run, place the [Nemotron export](https://huggingface.co/trishtan/nemotron-3-diarization-onnx/tree/363f3c09898d45cfe3adbded4bf3f09f9ed4383a) model and helper in an external folder as sortformer.onnx and sortformer_stream.py. Use the [Qwen3-ASR export](https://huggingface.co/mccma/sherpa-onnx-qwen3-asr-0.6B-q8-2026-12-11/tree/b1f0cd6f992d8ab43abac98980b0dcee7992e9a1) with its tokenizer directory intact. Review the upstream licenses before use. From the project environment with FFmpeg on PATH, use a private scratch directory outside Git.
-
-```powershell
-python -m pip install numpy onnxruntime==1.32.0 sherpa-onnx==2.0.4
-ffmpeg -n -i received.webm -ar 16000 -ac 1 room.wav
-ffmpeg -n -i room.wav -af "highpass=f=90,dynaudnorm=f=150:g=7:m=30" level.wav
-python -m scripts.attribute_replay level.wav frames.json --runtime D:/models/sortformer
-python -m scripts.attribute_replay level.wav local.json --frames frames.json --qwen D:/models/qwen
-```
-
-Local Qwen alone missed words. The reported 23.3% used a separate timed ASR service with Qwen as a cross-check. If you have an approved non-billed STT model in the registry, explicitly opt in with `--model KEY --send-audio-to PROVIDER --compare local.json` instead of `--qwen D:/models/qwen` and use a new output file. This sends the WAV to that provider. No service is selected automatically.
-
-Append `--meeting ID` to an ASR command to import into an empty, approved meeting. Review the raw wording before acting. Exclusive activity measures speaker dominance, not identity confidence. A lexical agreement filter can miss meaning changes. Only the three-role panel suppresses disputed turns.
-
-## Contributing
-
-Start with a failing test or an anonymized measurement. Current priorities are speaker overlap, natural pause and interruption handling, slide grounding, phone input and reproducible Windows setup. Report your device class, model revision, sample duration and observed errors. Keep recordings, meeting text, credentials and model files outside Git. Obtain consent before testing with other people.
+[Contributors](CONTRIBUTING.md) can start with one reproducible missed turn, an overlap fixture or a failing model contract. Keep raw meetings and credentials private.

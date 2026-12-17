@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Roundtable • Check a meeting note</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f3;color:#132e2a;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1120px,93%);margin:auto}header,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:24px 0;border-bottom:1px solid #d6dfd8}b{letter-spacing:-.4px}small,.sub{color:#516960}
+.logo{display:inline-grid;place-items:center;border:6px dotted #08755c;border-radius:50%;width:30px;height:30px;vertical-align:middle;margin-right:8px}
+h1{font-size:clamp(34px,4.7vw,62px);letter-spacing:-.055em;line-height:1.04;margin:36px 0 12px}
+h2{font-size:18px;margin:0}p{margin:8px 0 20px}.grid{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;margin:26px 0}
+section{background:white;border:1px solid #d9e3dc;border-radius:20px;padding:24px;min-width:0}
+button,textarea{font:inherit}button{border:1px solid #c8d8d1;background:white;color:#134e41;border-radius:10px;padding:8px 12px;cursor:pointer;font-size:14px;font-weight:600}
+button:hover,button[aria-pressed=true]{background:#144b40;color:white}button:focus-visible,textarea:focus-visible{outline:3px solid #609ee9}
+.turn{position:relative;padding:16px 14px;border:1px solid transparent;border-radius:14px;margin:8px 0;overflow-wrap:anywhere}
+.turn strong{font-size:13px;color:#35619a;margin-right:10px}.turn:nth-child(even) strong{color:#8546a6}
+.hit{background:#e8f7ed;border-color:#76b493}.flag{background:#fff4db;color:#81510e}.turn div{margin-top:5px}
+.tag{background:#e6f4ed;color:#175741;font-size:12px;border-radius:30px;padding:5px 10px;font-weight:650}
+#result{padding:18px;border-radius:12px;margin:18px 0;background:#e8f7ed}#result.warn{background:#fff2d6;color:#77470b}
+#result b{font-size:20px;display:block;margin-bottom:6px}textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #becfc8;color:#173b35;resize:vertical;margin:8px 0}
+footer{padding-bottom:26px;font-size:13px;color:#516960}a{color:#11644f}label{font-weight:600;font-size:14px}
+@media(max-width:750px){.grid{grid-template-columns:1fr}section{padding:16px}header{padding:14px 0}.grid section:last-child{grid-row:1}}
+</style>
+<main><header><b><span class="logo"></span>Roundtable Agent</b><small>Offline demo &nbsp; / &nbsp; No uploads or API keys</small></header>
+<h1>Did anyone actually say that?</h1>
+<p class="sub">Check the words behind a meeting note. Try a disputed phrase or paste your own transcript.</p>
+<div class="bar"><div class="bar" id="cases"><button>Proposal</button><button>Disputed speech</button><button>Invented decision</button><button>Ambiguous quote</button></div><button id="custom">Use my transcript</button></div>
+<div class="grid">
+<section><div class="bar"><h2>Transcript</h2><small id="source">Workshop replay · 4 turns</small></div>
+<div id="editor" hidden><label for="input">One turn per line. Start a disputed line with ?</label><textarea rows="6" id="input" placeholder="Rae suggested a prototype."></textarea></div>
+<div id="turns"></div></section>
+<section><div class="bar"><h2>Evidence check</h2><span class="tag">Local only</span></div>
+<p id="note"></p>
+<label for="quote">Exact quote</label><textarea id="quote" rows="3"></textarea>
+<div id="result" aria-live="polite"></div>
+<small>One exact match links a quote to a turn. It cannot prove the interpretation, speaker identity or team agreement.</small>
+</section></div>
+<footer>Example from the <a href="https://www.youtube.com/watch?v=zNesxH6wiAg">MIT OpenCourseWare workshop</a>. Recognition can be wrong. The ambiguous example uses a synthetic transcript. No data is stored by this page.</footer></main>
+<script>
+const $=id=>document.getElementById(id);
+const workshop=[
+['00:16','Speaker A','Okie-dokie. So anybody else with a specific idea? Awesome.'],
+['00:21','Speaker B','A fighting game that you control with your head.'],
+['00:25','Speaker A','All right.'],
+['00:29','Speaker B','You have to also, like, hit it with your head.',true]];
+const examples=[
+['A participant proposed a head-controlled fighting game.','fighting game that you control with your head'],
+['The recognizers disagreed on the movement. Check the original recording.','hit it with your head'],
+['A draft claims the team approved a launch. Can the transcript support it?','We approved the launch.'],
+['Two people used the same words. A longer quote can identify the source.','test the prototype']];
+let rows=workshop;
+function check(){
+ const q=$('quote').value.trim(),matches=[],held=[];
+ $('turns').replaceChildren();
+ rows.forEach(([time,name,text,disputed],i)=>{
+ const eligible=q.length>=Math.min(8,text.trim().length)&&q&&text.includes(q);
+ if(eligible)(disputed?held:matches).push(i);
+ const div=document.createElement('div');div.className='turn'+(disputed?' flag':eligible?' hit':'');
+ const who=document.createElement('strong'),when=document.createElement('small'),body=document.createElement('div');
+ who.textContent=name;when.textContent=time+(disputed?'  ·  Disputed':'');body.textContent=text;
+ div.append(who,when,body);$('turns').append(div);
+ });
+ const target=rows[matches[0]],good=matches.length===1;
+ const [headline,detail]=good?['Source found',target[1]+' · '+target[0]+' — review this turn before sharing.']:
+ matches.length>1?['Multiple matches','Choose a longer, distinctive quote.']:
+ held.length?['Withheld from review','The only match is disputed. Check the recording.']:
+ !q?['Enter a quote','Paste words from a single turn.']:
+ ['No eligible match','Use the exact wording, including case. Include at least eight characters or the entire short turn.'];
+ const title=document.createElement('b');title.textContent=headline;
+ $('result').className=good?'':'warn';$('result').replaceChildren(title,document.createTextNode(detail));
+}
+const buttons=[...$('cases').children];
+function choose(i){
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ $('editor').hidden=i!==4;
+ if(i===4){$('source').textContent='Your text';$('note').textContent='Paste a quote to locate its source.';$('quote').value='';custom();$('input').focus();return}
+ rows=i===3?[['01:20','Rae','Can we test the prototype on Friday?'],['02:45','Sam','I can test the prototype tomorrow.']]:workshop;
+ $('source').textContent=i===3?'Synthetic example':'Workshop replay · 4 turns';
+ [$('note').textContent,$('quote').value]=examples[i];check();
+}
+function custom(){rows=$('input').value.split(/\r?\n/).map((text,i)=>['Line '+(i+1),'Turn',text.replace(/^\?\s*/,''),text.startsWith('?')]).filter(r=>r[2].trim());check()}
+buttons.forEach((b,i)=>b.onclick=()=>choose(i));$('custom').onclick=()=>choose(4);$('quote').oninput=check;$('input').oninput=custom;choose(0);
+</script></html>

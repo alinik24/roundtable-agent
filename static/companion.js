@@ -292,7 +292,23 @@
         if (reading.quote) {
           const quote = document.createElement('blockquote');
           quote.textContent = reading.source + ' · ' + (reading.start_ms / 1000).toFixed(1) + ' s · ' + reading.quote;
-          card.append(quote);
+          const jump = document.createElement('button');
+          jump.type = 'button';
+          jump.textContent = 'Show in transcript';
+          jump.onclick = () => {
+            const line = state.transcript.find(x => x.id === reading.segment_id);
+            const row = Array.from($('transcript').querySelectorAll('[data-segment]'))
+              .find(x => x.dataset.segment === reading.segment_id);
+            if (!row || line?.revision !== reading.revision || !line.text.includes(reading.quote)) {
+              status.textContent = 'Source changed. Run a new review.';
+              return;
+            }
+            setFollow('live', false);
+            row.tabIndex = -1;
+            row.focus({preventScroll:true});
+            row.scrollIntoView({block:'center'});
+          };
+          card.append(quote, jump);
         }
         reply.append(card);
       }

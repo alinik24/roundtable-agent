@@ -2,10 +2,8 @@
 import argparse
 import asyncio
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
-import sys
 import wave
 
 from meeting_stack.replay_turns import align
@@ -46,30 +44,9 @@ def qwen(wav, frames, directory):
 
 
 def diarize(wav, directory):
-    import onnxruntime as ort
-
-    samples = read_audio(wav)
-    model = directory / 'sortformer.onnx'
-    helper = directory / 'sortformer_stream.py'
-    for path, digest in [(model, 'b87e1ee58d2c57869ed076de064a10971186a4cbcb099df67e8f84b5867fd62f'),
-                         (helper, '15a93a8d7c85ad0f8c6091d8550f087e2e1a3e995b762f1110a798d6e324f625')]:
-        with path.open('rb') as f:
-            if hashlib.file_digest(f, 'sha256').hexdigest() != digest:
-                raise ValueError('Unexpected Sortformer revision')
-    spec = importlib.util.spec_from_file_location('_replay_sortformer', helper)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 3
-    session = ort.InferenceSession(str(model), options, providers=['CPUExecutionProvider'])
-    config = module.SortformerConfig.from_meta(session.get_modelmeta().custom_metadata_map[module.META_KEY])
-    names = [x.name for x in session.get_inputs()]
-
-    def step(*args):
-        return session.run(None, dict(zip(names, args, strict=True)))
-
-    return module.SortformerStreamer(step, config).run(samples).round(4).tolist()
+    from meeting_stack.acoustic import runtime
+    _, stream, _ = runtime(directory)
+    return stream.run(read_audio(wav)).round(4).tolist()
 
 
 async def recognize(wav, key, provider, language):

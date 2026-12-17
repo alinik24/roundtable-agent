@@ -28,3 +28,32 @@ def test_local_qualification(tmp_path,monkeypatch,rotate):
     assert loaded.routes["chat"]=="ollama::local"
     assert recent_probe(r.state,loaded.routes["chat"])
     loaded.authorize(loaded.routes["chat"],"chat",meeting_use=True,meeting_task="chat")
+
+@pytest.mark.parametrize('bad', [
+    'http://127.0.0.1:8080@example.invalid/v1','https://example.invalid/v1',
+    'http://127.0.0.1:8080/v1?token=sample','http://127.0.0.1:8080#fragment',
+    'http://127.0.0.1:0','http://127.0.0.1:invalid','http://localhost:8000',
+])
+def test_local_endpoints_stay_on_loopback(bad):
+    from meeting_stack.config import check_endpoint, PolicyError
+    with pytest.raises(PolicyError):
+        check_endpoint('ollama',bad)
+
+
+def test_hosted_contract_requires_https():
+    from meeting_stack.config import check_endpoint, PolicyError
+    check_endpoint('vendor','https://example.invalid/v1')
+    with pytest.raises(PolicyError):
+        check_endpoint('vendor','http://example.invalid/v1')
+
+
+def test_browser_isolation(tmp_path, monkeypatch):
+    from meeting_stack.app import create_app
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv('MEETING_STATE_DIR',str(tmp_path))
+    with TestClient(create_app(),base_url='http://127.0.0.1') as client:
+        assert client.get('/api/models',headers={'origin':'https://example.invalid'}).status_code==403
+        response=client.get('/')
+        assert response.headers['x-frame-options']=='DENY'
+        assert response.headers['referrer-policy']=='no-referrer'
+        assert "frame-ancestors 'none'" in response.headers['content-security-policy']

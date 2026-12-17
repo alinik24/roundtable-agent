@@ -198,6 +198,9 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
         response=await call_next(request)
         response.headers['X-Content-Type-Options']='nosniff'
         response.headers['Cache-Control']='no-store'
+        response.headers['X-Frame-Options']='DENY'
+        response.headers['Referrer-Policy']='no-referrer'
+        response.headers['Content-Security-Policy']="frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
         return response
 
     @app.exception_handler(PolicyError)
@@ -231,7 +234,7 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
                               'build':runtime_build.report(),'active_captures':len(active_captures)}
     @app.get('/api/models')
     async def models():
-        return {'models':[{**m,'enabled':m['key'] not in r.disabled_models,'recent_chat_probe':recent_probe(r.state,m['key'])} for m in r.models.values()],
+        return {'speech_backend':r.runtime.get('asr_backend','wlk'),'models':[{**m,'enabled':m['key'] not in r.disabled_models,'recent_chat_probe':recent_probe(r.state,m['key'])} for m in r.models.values()],
                 'vision_model':r.runtime.get('vision_model'),'routes':r.routes,'keys':r.key_status(),'unresolved':r.catalog['unresolved_identities'],
                 'default_allowed_providers':list(r.runtime.get('default_allowed_providers',['ollama','llamacpp']))}
     @app.get('/api/meetings')
@@ -582,6 +585,11 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
         tasks=[];completed=False;end_reason="client_disconnected"
         try:
             backend=r.runtime.get('asr_backend','wlk')
+            if backend=='local_turns':
+                from .live_turns import decode
+                await decode(ws,r.runtime['speaker_runtime'],store,mid,cap,broker)
+                completed=True
+                return
             if backend=='nemo':
                 from .speech.runtime import open_native
                 connection=open_native(r.runtime['nemo_ws'],cap={'capture_id':cap['id'],'source_kind':cap.get('source_kind','microphone')})

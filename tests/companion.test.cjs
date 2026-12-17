@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 test('companion releases pending camera and queues only pinned speech before review', async () => {
   function element() {
-    return {value: '', open: true, addEventListener(name, fn) { this[name] = fn; },
+    return {children: [], append(...items) {this.children.push(...items);}, value: '', open: true, addEventListener(name, fn) { this[name] = fn; },
       replaceChildren(...children) { this.children = children; }, add() {}};
   }
   const elements = new Map();
@@ -54,4 +54,23 @@ test('companion releases pending camera and queues only pinned speech before rev
   context.updateControls();
   assert.equal($('companionReply').children[0].textContent, 'We could discuss options.');
   assert.match($('companionReply').children[2].text, /^Meeting assistant draft\./);
+  let focused = false;
+  const row = {dataset:{segment:'turn'}, focus(){focused=true;}, scrollIntoView(){}};
+  $('transcript').querySelectorAll = () => [row];
+  context.setFollow = (lane,on) => assert.equal(on,false);
+  state.objects[0].artifact_id = 'review';
+  state.objects.push({id:'review',body:'Draft',input_segment_revisions:{turn:3},readings:{
+    Skeptic:{segment_id:'turn',revision:3,start_ms:0,source:'system',quote:'Can we meet?',answer:'When?'}
+  }});
+  context.updateControls();
+  const jump=$('companionReply').children[0].children[2];
+  jump.onclick();
+  assert.ok(focused);
+  state.transcript[0].revision++;
+  focused=false;
+  jump.onclick();
+  assert.equal(focused,false);
+  context.updateControls();
+  assert.equal($('companionReply').children.length,0);
+  assert.match($('companionStatus').textContent,/Source changed/);
 });

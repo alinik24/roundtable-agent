@@ -3,7 +3,7 @@ import argparse
 import asyncio
 import json
 import os
-from .config import Registry
+from .config import Registry, check_local_model
 from .transport import ModelClient, record_probe
 from .agent import SYSTEM
 
@@ -19,6 +19,7 @@ CASES = [
 
 
 async def qualify(r, client, provider, name, vision):
+    check_local_model(provider, name)
     key = provider + '::' + name
     m = dict(key=key, provider=provider, model=name, bucket='default', capability='chat', status='candidate')
     r.models[key] = m

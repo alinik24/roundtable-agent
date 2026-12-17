@@ -14,3 +14,14 @@ __pycache__/
 *.pem
 *.key
 *.bundle
+
+models/
+*.onnx
+*.onnx.data
+*.safetensors
+*.vtt
+*.srt
+*.flac
+*.mp3
+*.m4a
+.env.*

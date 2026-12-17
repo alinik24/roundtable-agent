@@ -262,8 +262,10 @@ function microphoneConstraints(){
   return {echoCancellation:true,noiseSuppression:true,...(deviceId?{deviceId:{exact:deviceId}}:{})};
 }
 async function startAudio(withSystem,withMic=true){if(!withSystem&&!withMic)throw new Error("Select at least one audio source.");needMeeting();if(state.meeting.closed)throw new Error('This meeting is closed.');if(!consentGranted(state.meeting,'capture_consent_confirmed'))throw new Error('Capture permission was not confirmed for this meeting.');if(audioSocket||systemSocket||audioStarting)throw new Error('Audio is already starting or active.');if(!window.MediaRecorder)throw new Error('MediaRecorder is unavailable in this browser.');window.speechSynthesis?.cancel?.();audioChunksSent=0;asrMessagesReceived=0;lastAsrMessageAt=0;renderStreamHealth();const attempt=++captureAttempt;lastCaptureWithSystem=withSystem;lastCaptureWithMic=withMic;capturePaused=false;audioStarting=true;updateControls();$('audioState').textContent=withSystem?'Choose a tab/window and enable audio sharing.':'Waiting for microphone permission.';$('audioState').className='hint recording-state';stopping=false;
-const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error('No supported encoded audio format. Use Chrome or Edge.');
 try{
+const formats=['audio/webm;codecs=opus','audio/webm'];
+if(modelData.speech_backend!=='local_turns')formats.push('audio/mp4');
+const mime=formats.find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error('No supported encoded audio format. Use Chrome or Edge.');
   let shared=null;
   if(withSystem){if(!navigator.mediaDevices.getDisplayMedia)throw new Error('Screen sharing is unavailable in this browser.');const displayRequest=navigator.mediaDevices.getDisplayMedia({audio:true,video:true,systemAudio:"include",windowAudio:"system"});shared=await displayRequest;if(attempt!==captureAttempt){shared.getTracks().forEach(t=>t.stop());return;}streams.push(shared);if(!shared.getAudioTracks().length)throw new Error('No shared audio track. Select a supported tab/window and enable audio sharing.');$('audioState').textContent=withMic?'Waiting for microphone permission.':'Connecting shared audio.';}
   let mic=null;if(withMic){mic=await navigator.mediaDevices.getUserMedia({audio:microphoneConstraints(),video:false});if(attempt!==captureAttempt){mic.getTracks().forEach(t=>t.stop());streams.splice(0);return;}streams.push(mic);}
@@ -277,7 +279,9 @@ try{
     for(const track of source.getTracks())track.addEventListener?.('ended',()=>{if(attempt===captureAttempt&&!stopping){endLane();$('audioState').textContent=(kind==='system'?'Shared audio':'Microphone')+' ended. Saving its final words; the other source continues if connected.';}},{once:true});
     socket.onmessage=async event=>{const data=JSON.parse(event.data);if(data.type!=='config'&&data.type!=='ready_to_stop'){asrMessagesReceived++;lastAsrMessageAt=perfNow();renderStreamHealth();}
       if(data.type==='config'){if(stopping||laneEnding){socket.close();return;}if(laneRecorder)return;if(data.useAudioWorklet){status('WLK expects PCM. Restart WLK without --pcm-input for this console.',true);socket.close();return;}
-        const rec=new MediaRecorder(source,{mimeType:mime});laneRecorder=rec;if(kind==='system')systemRecorder=rec;else recorder=rec;
+        // The display picker requires video. Never give its frames to speech capture.
+        const input=kind==='system'?new MediaStream(source.getAudioTracks()):source;
+        const rec=new MediaRecorder(input,{mimeType:mime});laneRecorder=rec;if(kind==='system')systemRecorder=rec;else recorder=rec;
         rec.ondataavailable=e=>{if(e.data.size){sendChain=sendChain.then(async()=>{const buf=await e.data.arrayBuffer();if(socket.readyState===WebSocket.OPEN){if(socket.bufferedAmount>8*1024*1024)throw new Error('Audio upload stalled; stop and inspect the ASR service.');socket.send(buf);audioChunksSent++;renderStreamHealth();}}).catch(err=>{status(err.message,true);socket.close();});}};
         rec.onstop=()=>{sendChain=sendChain.then(()=>{if(socket.readyState===WebSocket.OPEN)socket.send(new ArrayBuffer(0));});};
         rec.onerror=()=>{incomplete=true;status((kind==='system'?'Shared audio':'Microphone')+' recorder failed; previous transcript retained.',true);endLane();};
@@ -287,7 +291,7 @@ try{
       if(data.buffer_transcription!==undefined)$('partial').textContent=data.buffer_transcription;
       if(data.type==='ready_to_stop'){flushed=true;socket.close();}
       if(data.type==='error'||data.status==='error'){status(data.error||'ASR error',true);socket.close();}};
-    socket.onerror=()=>status('Audio connection failed. Start the local WLK service.',true);
+    socket.onerror=()=>status('Audio connection failed. Check the local speech service.',true);
     socket.onclose=()=>{incomplete=incomplete||!flushed;endLane();if(kind==='system'){systemSocket=null;systemRecorder=null;}else {audioSocket=null;recorder=null;}
       if(!audioSocket&&!systemSocket){releaseMedia();$('audioState').textContent=incomplete?'Audio stopped. Final words are unconfirmed; check capture completion in the meeting record.':capturePaused?'Paused. Final words saved. Resume continues this meeting.':'Stopped: final transcript flushed.';$('audioState').className='hint recording-state';refresh().catch(()=>{});}
       else {$('audioState').textContent=stopping?'Capture stopped. Saving remaining final words…':(audioSocket?'Microphone':'Shared audio')+' recording continues. '+(kind==='system'?'Shared audio':'Microphone')+(flushed?' ended and flushed.':' disconnected; its final words are unconfirmed.');$('audioState').className='hint recording-state'+(stopping?'':' recording');updateControls();}};
@@ -320,6 +324,7 @@ bind('pauseCapture',()=>capturePaused&&!audioSocket?startAudio(lastCaptureWithSy
   populateSpeechVoices();window.speechSynthesis?.addEventListener?.('voiceschanged',populateSpeechVoices);
   updateModeUi('group_meeting',defaultPersona('group_meeting'),true);prepMode='group_meeting';prepItems=checklistTemplate(prepMode);renderPreparationChecklist();$('kind').dispatchEvent(new Event('change'));
   await listMeetings();modelData=await api('/api/models');fillModelPicker();
+  if(modelData.speech_backend==='local_turns')$('audioState').textContent='Local Qwen + Nemotron · experimental · 8-second windows. Overlapping speech may be missed.';
 
 })().catch(e=>status(e.message,true));
 if(automationTimer)clearInterval(automationTimer);automationTimer=setInterval(()=>scanAutomation().catch(e=>console.warn('Meeting suggestions paused:',e.message)),2000);

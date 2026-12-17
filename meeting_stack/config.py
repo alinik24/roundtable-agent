@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 import os
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any
 from dotenv import dotenv_values
@@ -10,6 +11,10 @@ DEFAULT_KEYS_FILE = str(ROOT / '.env')
 
 class PolicyError(ValueError):
     """An intentionally non-secret error safe for CLI and API responses."""
+
+def check_local_model(provider, name):
+    if provider == 'ollama' and any(tag in name.strip().lower() for tag in (':cloud', '-cloud')):
+        raise PolicyError('remote_model_on_local_route')
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding='utf-8-sig'))
@@ -42,6 +47,22 @@ def load_identity_state(state: Path) -> dict:
         os.replace(temporary, path)
     return records
 
+def check_endpoint(name, value):
+    try:
+        url = urlsplit(value)
+        valid = (url.hostname and url.username is None and url.password is None
+                 and not url.query and not url.fragment and chr(92) not in value
+                 and not any(c.isspace() for c in value) and url.port != 0)
+    except ValueError:
+        raise PolicyError('unsafe_provider_url') from None
+    if name in ('ollama','llamacpp'):
+        valid = valid and url.scheme == 'http' and url.hostname == '127.0.0.1' and url.port is not None
+    else:
+        valid = valid and url.scheme == 'https'
+    if not valid:
+        raise PolicyError('unsafe_provider_url')
+
+
 class Registry:
     def __init__(self, root: Path = ROOT, keys_file: str | None = None):
         self.root = root
@@ -61,6 +82,7 @@ class Registry:
         if saved.is_file():
             entry = read_json(saved)
             local = entry['model']
+            check_local_model(local['provider'], local['model'])
             key = local['key']
             if local['provider'] not in ('ollama','llamacpp') or not self.providers[local['provider']]['base_url'].startswith('http://127.0.0.1:'):
                 raise PolicyError('local_provider_required')
@@ -77,8 +99,7 @@ class Registry:
         for name, p in self.providers.items():
             if 'azure' in name.lower() or 'azure' in p['base_url'].lower():
                 raise PolicyError('azure_provider_forbidden')
-            if not p['base_url'].startswith(('https://', 'http://127.0.0.1:')):
-                raise PolicyError('unsafe_provider_url')
+            check_endpoint(name, p['base_url'])
         for m in self.models.values():
             if m['provider'] not in self.providers:
                 raise PolicyError('unknown_provider')

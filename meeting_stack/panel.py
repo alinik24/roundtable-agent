@@ -52,7 +52,7 @@ async def run_panel(r, store, client, job):
         return meeting
     meeting = validate()
     withheld = {i for i, x in enumerate(rows, 1)
-                if x['source_kind'] == 'replay' and x.get('source', {}).get('disputed')}
+                if x.get('source', {}).get('disputed')}
     speech = [dict(turn=i, text=x['text'],
                    source=x['source_kind'], speaker=x['speaker_name'])
               for i,x in enumerate(rows,1) if i not in withheld]

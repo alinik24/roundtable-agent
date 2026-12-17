@@ -67,7 +67,7 @@ class ModelClient:
             try:
                 response = await self.http.request(
                     method, self.r.providers[provider]['base_url'].rstrip('/') + path,
-                    headers=headers, timeout=httpx.Timeout(timeout, connect=min(10, timeout)), **kwargs)
+                    headers=headers, follow_redirects=False, timeout=httpx.Timeout(timeout, connect=min(10, timeout)), **kwargs)
             except httpx.TimeoutException:
                 raise TransportError('timeout') from None
             except httpx.HTTPError:

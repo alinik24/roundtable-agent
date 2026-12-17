@@ -8,7 +8,7 @@ from meeting_stack.agent_access import AgentAccess
 from meeting_stack.transport import record_probe
 
 
-@pytest.mark.parametrize('case',['normal','revoke','revise','tool','invalid','disputed'])
+@pytest.mark.parametrize('case',['normal','revoke','revise','tool','invalid','disputed','overlap'])
 def test_panel(tmp_path,monkeypatch,case):
     monkeypatch.setenv('MEETING_STATE_DIR',str(tmp_path))
     r=Registry(keys_file=str(tmp_path/'none'))
@@ -45,7 +45,7 @@ def test_panel(tmp_path,monkeypatch,case):
             with pytest.raises(PolicyError,match='empty_meeting'):
                 store.ingest(mid,'other',[line],replay_digest='b'*64)
         else:
-            store.ingest(mid,cap,[line])
+            store.ingest(mid,cap,[dict(line, disputed=case=='overlap')])
         row=store.transcript(mid)[0]
         store.put(mid,'workspace_file',dict(body='private document',sharing='private'))
         c.put(path+'/agent-access',json={'enabled':True})
@@ -69,4 +69,4 @@ def test_panel(tmp_path,monkeypatch,case):
             assert job['status']=='blocked'
             assert not store.objects(mid,'review')
             if case in ('revoke','revise'):assert len(calls)==1
-            if case=='disputed':assert not calls
+            if case in ('disputed','overlap'):assert not calls

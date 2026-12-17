@@ -31,6 +31,16 @@ def timestamp_ms(value: str) -> int:
     except (ValueError, AttributeError):
         raise PolicyError('invalid_asr_timestamp') from None
 
+class _ScopedConnection(sqlite3.Connection):
+    # sqlite3's normal context manager only commits or rolls back. Close the
+    # file handle deterministically, including when a transaction fails.
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.close()
+
+
 class Store:
     """Single-host SQLite authority. Agent memories are not the meeting record."""
     def __init__(self, path: Path):
@@ -68,7 +78,7 @@ class Store:
             if missing:self.put(meeting['id'],'meeting',{**meeting,**missing},meeting['id'])
 
     def connect(self) -> sqlite3.Connection:
-        c=sqlite3.connect(self.path,timeout=10)
+        c=sqlite3.connect(self.path, timeout=10, factory=_ScopedConnection)
         c.row_factory=sqlite3.Row
         c.execute('PRAGMA busy_timeout=10000')
         c.execute('PRAGMA secure_delete=ON')
@@ -197,7 +207,10 @@ class Store:
         return self.put(meeting,'capture',{'offset_ms':max(0,round((time.time()-m['started_at'])*1000)),
                                            'completed':False,'source_kind':source_kind})
 
-    def ingest(self, meeting: str, capture: str, lines: list[dict], *, caption_digest=None, replay_digest=None) -> int:
+    def ingest(self, meeting: str, capture: str, lines: list[dict], *, caption_digest=None, replay_digest=None,
+               append_at: int | None = None) -> int:
+        if append_at is not None and (caption_digest or replay_digest or type(append_at) is not int or append_at < 0):
+            raise PolicyError('invalid_append')
         m=self.meeting(meeting)
         if not has_capture_consent(m):raise PolicyError('recording_consent_required')
         if replay_digest and (caption_digest or not has_processing_consent(m)):
@@ -216,7 +229,7 @@ class Store:
         if m.get('closed'):raise PolicyError('meeting_closed')
         if cap['meeting_id'] != meeting:raise PolicyError('cross_meeting_capture')
         normalized=[]
-        for i,line in enumerate(lines):
+        for i,line in enumerate(lines, start=append_at or 0):
             if not isinstance(line,dict) or 'start' not in line or 'end' not in line:
                 raise PolicyError('invalid_asr_segment')
             # Preserve silent segments in canonical data; do not feed them to reasoning.
@@ -229,6 +242,8 @@ class Store:
                 'text':text,'start_ms':cap['offset_ms']+start,'end_ms':cap['offset_ms']+end,'source':line}))
         changed=0
         with self.connect() as c:
+            if append_at is not None:
+                c.execute('BEGIN IMMEDIATE')
             if caption_digest or replay_digest:
                 c.execute('BEGIN IMMEDIATE')
                 if c.execute("SELECT 1 FROM objects WHERE meeting=? AND kind='capture'",(meeting,)).fetchone():
@@ -237,7 +252,10 @@ class Store:
                 c.execute('INSERT INTO audit(meeting,action,data,created) VALUES(?,?,?,?)',
                           (meeting,'create:capture',json.dumps(dict(id=capture,before=None,after=cap)),time.time()))
             count=c.execute('SELECT COUNT(*) FROM segments WHERE capture=?',(capture,)).fetchone()[0]
-            if len(normalized)<count:raise PolicyError('asr_snapshot_shrank_preserved_previous_data')
+            if append_at is not None:
+                if count != append_at:
+                    raise PolicyError('capture_cursor_changed')
+            elif len(normalized)<count:raise PolicyError('asr_snapshot_shrank_preserved_previous_data')
             for i,data in normalized:
                 ident=capture+':'+str(i)
                 encoded=json.dumps(data,sort_keys=True)
@@ -270,7 +288,7 @@ class Store:
             result.append({'id':row['id'],'revision':row['revision'],**data,'participant_id':pid,
                            'speaker_name':participants.get(pid,{}).get('name',
                                ('Caption · '+data['speaker_cluster']) if data.get('source_kind')=='captions'
-                               else 'Unknown '+data['speaker_cluster'])})
+                               else ('Overlapping voices' if data.get('source',{}).get('overlap_frames') else 'Unknown '+data['speaker_cluster']))})
         return sorted(result,key=lambda x:(x['start_ms'],x['capture_id'],x['source_index']))
 
     def search(self, query: str, meeting: str) -> list[dict]:
