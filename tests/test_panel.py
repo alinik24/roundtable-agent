@@ -69,3 +69,4 @@ def test_panel(tmp_path,monkeypatch,case):
             assert job['status']=='blocked'
             assert not store.objects(mid,'review')
             if case in ('revoke','revise'):assert len(calls)==1
+            if case=='disputed':assert not calls

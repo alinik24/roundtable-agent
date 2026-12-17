@@ -1,5 +1,5 @@
 import pytest
-from meeting_stack.speech.turns import align
+from meeting_stack.replay_turns import align
 
 A = [.9, .1] + [0]*6
 B = [.1, .9] + [0]*6
@@ -35,3 +35,12 @@ def test_bad_frames(frames):
 def test_wrong_timeline():
     with pytest.raises(ValueError):
         align([dict(LINE, end=2)], [A]*4)
+
+
+def test_replay_quote_must_be_unique_and_visible():
+    from meeting_stack.panel import resolve_quote
+    rows = [LINE, dict(LINE, text='test the circuit twice'), dict(LINE, text='missing detail')]
+    assert resolve_quote(rows, {3}, 'circuit twice') == 2
+    for quote in ('missing detail', 'test the circuit', 'test', 'made up phrase', None):
+        with pytest.raises(ValueError):
+            resolve_quote(rows, {3}, quote)

@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import wave
 
-from meeting_stack.speech.turns import align
+from meeting_stack.replay_turns import align
 
 
 def read_audio(wav):
