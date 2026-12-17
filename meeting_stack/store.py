@@ -197,15 +197,21 @@ class Store:
         return self.put(meeting,'capture',{'offset_ms':max(0,round((time.time()-m['started_at'])*1000)),
                                            'completed':False,'source_kind':source_kind})
 
-    def ingest(self, meeting: str, capture: str, lines: list[dict], *, caption_digest=None) -> int:
+    def ingest(self, meeting: str, capture: str, lines: list[dict], *, caption_digest=None, replay_digest=None) -> int:
         m=self.meeting(meeting)
         if not has_capture_consent(m):raise PolicyError('recording_consent_required')
-        if caption_digest:
+        if replay_digest and (caption_digest or not has_processing_consent(m)):
+            raise PolicyError('invalid_replay_import')
+        if caption_digest or replay_digest:
             if m.get('archived'):raise PolicyError('meeting_in_trash')
             cap=dict(id=capture,kind='capture',meeting_id=meeting,source_kind='captions',
                      offset_ms=0,completed=True,caption_sha256=caption_digest)
+            if replay_digest:
+                cap.pop('caption_sha256')
+                cap.update(source_kind='replay', replay_sha256=replay_digest)
         else:
             cap=self.get(capture,'capture')
+            if cap.get('source_kind')=='replay':raise PolicyError('replay_track_is_immutable')
             if cap.get('source_kind')=='captions':raise PolicyError('caption_track_is_immutable')
         if m.get('closed'):raise PolicyError('meeting_closed')
         if cap['meeting_id'] != meeting:raise PolicyError('cross_meeting_capture')
@@ -223,10 +229,10 @@ class Store:
                 'text':text,'start_ms':cap['offset_ms']+start,'end_ms':cap['offset_ms']+end,'source':line}))
         changed=0
         with self.connect() as c:
-            if caption_digest:
+            if caption_digest or replay_digest:
                 c.execute('BEGIN IMMEDIATE')
                 if c.execute("SELECT 1 FROM objects WHERE meeting=? AND kind='capture'",(meeting,)).fetchone():
-                    raise PolicyError('captions_require_empty_meeting')
+                    raise PolicyError('replay_requires_empty_meeting' if replay_digest else 'captions_require_empty_meeting')
                 c.execute('INSERT INTO objects VALUES(?,?,?,?,?)',(capture,meeting,'capture',json.dumps(cap),time.time()))
                 c.execute('INSERT INTO audit(meeting,action,data,created) VALUES(?,?,?,?)',
                           (meeting,'create:capture',json.dumps(dict(id=capture,before=None,after=cap)),time.time()))

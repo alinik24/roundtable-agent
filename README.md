@@ -79,6 +79,24 @@ For a matched comparison, use a 45-second clip starting at the beginning of the 
 .\.venv\Scripts\python.exe -m scripts.score_workshop received.webm workshop.vtt
 ```
 
+### Audio-only speaker replay
+
+On a fresh WebRTC replay of the same excerpt, leveled audio plus timed large-v3 transcription scored **7 errors in 30 words (23.3%)**. Only the scorer used captions. Two anonymous clusters followed the four reference turns in order. All three reviews recovered the proposed interaction. The last phrase was disputed and withheld from the panel. This is post-capture analysis on a development example. Overlap, live latency and the 15% word error goal remain open.
+
+For a local CPU run, place the [Nemotron export](https://huggingface.co/trishtan/nemotron-3-diarization-onnx/tree/363f3c09898d45cfe3adbded4bf3f09f9ed4383a) model and helper in an external folder as sortformer.onnx and sortformer_stream.py. Use the [Qwen3-ASR export](https://huggingface.co/mccma/sherpa-onnx-qwen3-asr-0.6B-q8-2026-12-11/tree/b1f0cd6f992d8ab43abac98980b0dcee7992e9a1) with its tokenizer directory intact. Review the upstream licenses before use. From the project environment with FFmpeg on PATH, use a private scratch directory outside Git.
+
+```powershell
+python -m pip install numpy onnxruntime==1.32.0 sherpa-onnx==2.0.4
+ffmpeg -n -i received.webm -ar 16000 -ac 1 room.wav
+ffmpeg -n -i room.wav -af "highpass=f=90,dynaudnorm=f=150:g=7:m=30" level.wav
+python -m scripts.attribute_replay level.wav frames.json --runtime D:/models/sortformer
+python -m scripts.attribute_replay level.wav local.json --frames frames.json --qwen D:/models/qwen
+```
+
+Local Qwen alone missed words. The reported 23.3% used a separate timed ASR service with Qwen as a cross-check. If you have an approved non-billed STT model in the registry, explicitly opt in with `--model KEY --send-audio-to PROVIDER --compare local.json` instead of `--qwen D:/models/qwen` and use a new output file. This sends the WAV to that provider. No service is selected automatically.
+
+Append `--meeting ID` to an ASR command to import into an empty, approved meeting. Review the raw wording before acting. Exclusive activity measures speaker dominance, not identity confidence. A lexical agreement filter can miss meaning changes. Only the three-role panel suppresses disputed turns.
+
 ## Contributing
 
 Start with a failing test or an anonymized measurement. Current priorities are speaker overlap, natural pause and interruption handling, slide grounding, phone input and reproducible Windows setup. Report your device class, model revision, sample duration and observed errors. Keep recordings, meeting text, credentials and model files outside Git. Obtain consent before testing with other people.
