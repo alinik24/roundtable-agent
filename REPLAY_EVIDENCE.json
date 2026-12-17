@@ -1,0 +1,76 @@
+{
+  "date": "2026-12-17",
+  "source": "https://www.youtube.com/watch?v=BAoaC8O3X7I",
+  "publisher": "MIT OpenCourseWare",
+  "media_access": "Publisher-linked offline copy",
+  "excerpt_seconds": 45,
+  "wav_sha256": "87ac6a6131b43ec1bb6a7321b175d434a0beb31c5548e469d7af668cff21b917",
+  "speech_mode": "Offline CPU batch",
+  "speech_runs": [
+    {
+      "model": "tiny.en",
+      "vad": true,
+      "seconds": 1.484,
+      "segments": 1
+    },
+    {
+      "model": "tiny.en",
+      "vad": false,
+      "seconds": 1.64,
+      "segments": 9
+    },
+    {
+      "model": "base",
+      "vad": true,
+      "seconds": 1.719,
+      "segments": 5
+    }
+  ],
+  "draft": {
+    "status": "draft",
+    "source_segments": 5,
+    "seconds": 2.047,
+    "outcome": "Asked for clarification"
+  },
+  "quality_observation": "The transcription contained apparent word errors and missed or unclear speech. The excerpt has no verified reference annotation.",
+  "physical_devices_tested": false,
+  "live_platform_join_tested": false,
+  "end_to_end_latency_measured": false,
+  "webrtc": {
+    "type": "Chrome loopback, two peer connections, no STUN or TURN",
+    "media": "45 second publisher MP4; prepared disclosure WAV in return",
+    "initial_failure": "Muted receivers gave zero energy despite packet counts. Playout now uses isolated audio elements with headless audio output disabled.",
+    "metrics": {
+      "presenter_audio": {
+        "packets": 2654,
+        "loss": 0,
+        "energy": 1.1567737780041423,
+        "decoded": null
+      },
+      "presenter_out": 11.624624927448643,
+      "assistant_audio": {
+        "packets": 2675,
+        "loss": 0,
+        "energy": 10.711075558976077,
+        "decoded": null
+      },
+      "assistant_video": {
+        "packets": 4642,
+        "loss": 0,
+        "energy": null,
+        "decoded": 533
+      },
+      "assistant_out": 1.4333245298294919,
+      "samples": 22,
+      "kept": 14,
+      "ocr_words": 71
+    },
+    "recognition": "Received audio, offline base int8 CPU. With VAD beam 1 and 5 gave 1 segment each. Without VAD beam 1 gave 1, beam 5 gave 3. No annotated reference.",
+    "limitations": "No physical input, acoustic identity, external call or autonomous conversation verified."
+  },
+  "vision": {
+    "frame": "Publisher MP4 at 19 seconds plus decoded receive transcript",
+    "outcome": "Reported mostly empty board and uncertainty. One synthetic shapes test and one qualitative workshop response only.",
+    "native_audio_model": false
+  }
+}

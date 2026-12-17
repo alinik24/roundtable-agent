@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "providers": {
+    "ollama": {
+      "base_url": "http://127.0.0.1:11434/v1",
+      "key_env": null,
+      "hermes_slug": null,
+      "billed": false,
+      "data_location": "this device",
+      "concurrency": 1
+    },
+    "llamacpp": {
+      "base_url": "http://127.0.0.1:8080/v1",
+      "key_env": null,
+      "hermes_slug": null,
+      "billed": false,
+      "data_location": "this device",
+      "concurrency": 1
+    }
+  },
+  "models": [],
+  "unresolved_identities": []
+}

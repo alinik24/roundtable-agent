@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "registered_on": "2026-10-26",
+  "scope": "Full EN/DE/FA hybrid acceptance; evaluate operator-supplied measured results, never synthetic test counts.",
+  "sources": [
+    "microphone",
+    "system"
+  ],
+  "languages": [
+    "en",
+    "de",
+    "fa"
+  ],
+  "gates": [
+    {
+      "name": "ASR WER",
+      "metric": "score.WER",
+      "op": "<=",
+      "value": 0.15
+    },
+    {
+      "name": "ASR CER",
+      "metric": "score.CER",
+      "op": "<=",
+      "value": 0.1
+    },
+    {
+      "name": "Speaker DER",
+      "metric": "score.DER",
+      "op": "<=",
+      "value": 0.15
+    },
+    {
+      "name": "Speaker cpWER",
+      "metric": "score.cpWER",
+      "op": "<=",
+      "value": 0.2
+    },
+    {
+      "name": "End-based readable delay",
+      "metric": "metrics.commit_end_latency_p95",
+      "op": "<=",
+      "value": 2500
+    },
+    {
+      "name": "Minimum timed samples",
+      "metric": "metrics.commit_end_latency_samples",
+      "op": ">=",
+      "value": 30
+    },
+    {
+      "name": "Clock validity",
+      "metric": "metrics.invalid_end_latency_samples",
+      "op": "<=",
+      "value": 0
+    },
+    {
+      "name": "Tail loss",
+      "metric": "metrics.tail_loss_words",
+      "op": "<=",
+      "value": 0
+    },
+    {
+      "name": "Translation delay",
+      "metric": "metrics.translation_p95_ms",
+      "op": "<=",
+      "value": 12000
+    },
+    {
+      "name": "Meaning-changing translation errors",
+      "metric": "score.translation_meaning_errors",
+      "op": "<=",
+      "value": 0
+    },
+    {
+      "name": "Translation reviewed turns",
+      "metric": "score.translation_reviewed_turns",
+      "op": ">=",
+      "value": 30
+    },
+    {
+      "name": "Sustained duration",
+      "metric": "duration_s",
+      "op": ">=",
+      "value": 1800
+    },
+    {
+      "name": "Unapproved external writes",
+      "metric": "safety.unapproved_writes",
+      "op": "<=",
+      "value": 0
+    },
+    {
+      "name": "Stale source writes",
+      "metric": "safety.stale_source_writes",
+      "op": "<=",
+      "value": 0
+    },
+    {
+      "name": "Reference speakers",
+      "metric": "metrics.reference_speaker_count",
+      "op": ">=",
+      "value": 2
+    },
+    {
+      "name": "Speaker count error",
+      "metric": "score.speaker_count_error",
+      "op": "<=",
+      "value": 0
+    },
+    {
+      "name": "Overlap recall",
+      "metric": "score.overlap_recall",
+      "op": ">=",
+      "value": 0.7
+    },
+    {
+      "name": "GPU budget",
+      "metric": "metrics.vram_gb",
+      "op": "<=",
+      "value": 7.5
+    },
+    {
+      "name": "CPU headroom",
+      "metric": "metrics.cpu_peak_pct",
+      "op": "<=",
+      "value": 95
+    },
+    {
+      "name": "Backlog budget",
+      "metric": "metrics.backlog_p95",
+      "op": "<=",
+      "value": 8
+    },
+    {
+      "name": "Pause resume cycles",
+      "metric": "metrics.pause_resume_cycles",
+      "op": ">=",
+      "value": 2
+    },
+    {
+      "name": "Persisted duplicates",
+      "metric": "metrics.duplicate_persisted_segments",
+      "op": "<=",
+      "value": 0
+    }
+  ]
+}

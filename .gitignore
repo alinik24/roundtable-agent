@@ -1,0 +1,16 @@
+.env
+.venv*/
+state/
+work/
+__pycache__/
+*.sqlite3*
+.pytest_cache/
+*.mp4
+*.wav
+*.webm
+*.db
+*.log
+*.env
+*.pem
+*.key
+*.bundle

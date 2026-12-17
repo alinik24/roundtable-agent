@@ -1,0 +1,21 @@
+{
+  "bind": "127.0.0.1",
+  "port": 8765,
+  "asr_ws": "ws://127.0.0.1:8000/asr",
+  "max_active_jobs": 1,
+  "max_queued_jobs": 8,
+  "live_timeout_seconds": 30,
+  "report_timeout_seconds": 120,
+  "report_max_chunks": 12,
+  "max_context_characters": 18000,
+  "max_output_tokens": 1200,
+  "automatic_fact_checks": false,
+  "default_allowed_providers": [
+    "ollama",
+    "llamacpp"
+  ],
+  "provider_calls_require_recent_probe": true,
+  "audio_persisted_by_bridge": false,
+  "asr_backend": "wlk",
+  "nemo_ws": "ws://127.0.0.1:8002/v1/audio/transcriptions/realtime"
+}

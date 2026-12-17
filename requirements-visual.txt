@@ -1,0 +1,7 @@
+Pillow==13.0.0
+winrt-Windows.Media.Ocr
+winrt-Windows.Graphics.Imaging
+winrt-Windows.Storage.Streams
+winrt-Windows.Globalization
+winrt-Windows.Foundation.Collections
+winrt-Windows.Foundation

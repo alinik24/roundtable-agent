@@ -1,0 +1,66 @@
+# Roundtable Agent
+**A Windows meeting companion for people who want to see what the assistant heard and decide what it shares.**
+
+[Getting started](#getting-started) · [Evidence](#what-we-tested) · [Contributing](#contributing)
+
+> **Developer preview.** This project can help during a call you attend. It cannot independently join a Teams or Zoom meeting. Test your own microphone, source selection and transcription before relying on it.
+
+## One meeting, three inputs
+
+| Input | Workflow | Boundary |
+|---|---|---|
+| Room | Select a microphone in Meeting companion, then Record | Separate from computer audio |
+| Online | Choose shared audio and select a tab with sound | The browser asks you to choose the source |
+| Visual | Read a slide, picture or camera frame, then review the still | Windows text recognition stays local. Sending a reviewed image to a model is a separate action |
+
+Use a phone as an input when Windows exposes it as a connected camera or microphone. Independent phone attendance is a planned test. Separate audio tracks indicate sources, not individual speakers.
+
+Search this meeting without a model. With a qualified local model, choose a role, ask a question and review the draft. The assistant can challenge an assumption, facilitate discussion or suggest alternatives. Never treat a transcript as authorization for an external action.
+
+## Getting started
+
+Use Windows, Python 3.12, FFmpeg and Chrome or Edge. From PowerShell in the repository root:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-visual.txt
+.\.venv\Scripts\python.exe -m uvicorn meeting_stack.app:create_app --factory --host 127.0.0.1 --port 8765
+```
+
+Open [the workspace](http://127.0.0.1:8765). This starts the notes and visual workspace. For speech, stop that instance first and run the following. The separate speech environment downloads upstream dependencies and model weights.
+
+```powershell
+.\scripts\Setup-ASR.ps1
+.\scripts\Start-MeetingStack.ps1 -Model base
+```
+
+### Optional local assistant
+
+Run an OpenAI-compatible local model in Ollama on port 11434 or llama.cpp on port 8080. Replace MODEL_ID with its exact served ID. Add `--vision` for image-capable models. No hosted account is required.
+
+```powershell
+.\.venv\Scripts\python.exe -m meeting_stack.setup_local ollama MODEL_ID --vision
+```
+
+Restart the workspace after qualification. Seven synthetic questions check chat formatting and content. Two generated images check basic vision. An inconsistent model identity or wrong answer stops setup. Renew the connection check after 24 hours. Other task routes require their own qualification. The public preview has no preconfigured external providers.
+
+### What Freefall contributes
+
+[Freefall](https://github.com/walidboulanouar/freefall/tree/4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee) provides frame change detection, downscaling, JPEG encoding, frame types and image-message formatting. Its [MIT notice](meeting_stack/freefall/LICENSE) travels with the source. Roundtable supplies the browser device controls, speech history, model checks and owner review. Desktop clicks and keyboard injection are excluded. [Lucide](static/vendor/lucide/LICENSE) supplies interface icons.
+
+## What we tested
+
+The [MIT workshop](https://ocw.mit.edu/courses/res-3-003-learn-to-build-your-own-videogame-with-the-unity-game-engine-and-microsoft-kinect-january-iap-2017/resources/collaboration-ideation-and-brainstorming/) played through two local WebRTC peers. We measured received sound in both directions and decoded video. Return speech was a prepared WAV. [Results](REPLAY_EVIDENCE.json) include limitations. This is a transport test. Neither speaker accuracy nor live reasoning latency has been established.
+
+To reproduce, supply a short permitted MP4 and a reviewed WAV. The trial uses an isolated headless Chrome session. It does not open your physical microphone or camera.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest playwright
+.\.venv\Scripts\python.exe -m pytest -q
+node --test tests/companion.test.cjs
+.\.venv\Scripts\python.exe -m scripts.browser_room_trial workshop.mp4 reply.wav
+```
+
+## Contributing
+
+Start with a failing test or an anonymized measurement. Current priorities are speaker overlap, natural pause and interruption handling, slide grounding, phone input and reproducible Windows setup. Report your device class, model revision, sample duration and observed errors. Keep recordings, meeting text, credentials and model files outside Git. Obtain consent before testing with other people.
