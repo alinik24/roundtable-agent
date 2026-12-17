@@ -57,8 +57,14 @@ def main():
     parser.add_argument('audio', type=Path, help='Local WebM with Opus audio')
     parser.add_argument('models', type=Path)
     parser.add_argument('--reference', type=Path, help='English reference VTT for post-run scoring only')
+    parser.add_argument('--save-pass', type=Path, help='Explicitly save local ASR text to a new private JSON file')
     args = parser.parse_args()
+    if args.save_pass and args.save_pass.exists():
+        parser.error('Choose an unused output path')
     text, report = replay(args.audio, args.models)
+    if args.save_pass:
+        with args.save_pass.open('x', encoding='utf-8') as output:
+            json.dump(dict(text=text), output)
     if args.reference:
         from scripts.score_session import score
         report.update(score(args.reference.read_text(encoding='utf-8-sig'), [text], 10**9))

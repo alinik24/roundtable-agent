@@ -70,11 +70,15 @@ We used the full [MIT OpenCourseWare brainstorming workshop](https://ocw.mit.edu
 | Earlier best preprocessing on the short excerpt | 45 s | 66.7% |
 | Timed large-v3 on a later WebRTC excerpt | 45 s | 23.3% |
 | Single large-v3 offline pass with level adjustment | 28 min 49 s | 19.99% |
-| Five offline passes aligned by word edits | 28 min 49 s | **19.40%** |
+| Five offline passes aligned by word edits | 28 min 49 s | 19.40% |
+| Windows CPU WebSocket replay, Qwen3-ASR + Nemotron | 28 min 49 s | 35.45% |
+| Five offline passes plus Windows transcript | 28 min 49 s | **19.10%** |
 | [Pandemonium](https://github.com/BUTSpeechFIT/Pandemonium) joint transcription and diarization, best of four settings | 28 min 49 s | 35.69% |
 
 
-The offline vote made 186 substitutions, 173 deletions and 354 insertions across 3,676 reference words. We excluded 32 whole reference cues marked inaudible, which can count audible output as insertions. The five passes share a model. These results are specific to one recording and do not establish live latency or a sub-15% result.
+The Windows replay flushed 217 windows in 1,356 seconds and stored 403 turns. It recovered the head-controlled game proposal but missed the following phrase. It made 355 substitutions, 121 deletions and 827 insertions. The run used one system lane on a development build before the storage optimization.
+
+The six-pass offline vote made 184 substitutions, 160 deletions and 358 insertions across 3,676 reference words. We excluded 32 whole reference cues marked inaudible, which can count audible output as insertions. Five passes share a model. These results are specific to one recording and do not establish live latency or a sub-15% result.
 
 In a separate controlled mixture the detector flagged 34 of 76 overlapping frames at the default threshold. In an offline note experiment, 53 of 61 candidate notes had one exact text match. A match proves that words occur in the transcript. It cannot prove a decision, interpretation or complete idea coverage. See [earlier transport evidence](REPLAY_EVIDENCE.json).
 
@@ -86,6 +90,20 @@ Use a permitted WebM with Opus audio. The [replay command](scripts/replay_local.
 & $py -m pip install "jiwer>=4,<5"
 & $py -m scripts.replay_local work/sample.webm models --reference work/reference.vtt
 ```
+
+### Compare offline transcripts
+
+The [optional consensus tool](scripts/consensus.py) uses RapidFuzz word alignment. Put the best full English transcript first. Supply three to nine ASR passes from the same recording as local JSON files with a `text` field. The first transcript sets the positions and wins tied votes when among the leaders. The output drops punctuation and timestamps, may retain repetitions and cannot fill gaps absent from the anchor. It never rewrites the meeting.
+
+To save sensitive text locally, explicitly append `--save-pass work/third.json` to the replay command above. Keep these files private. For three independently obtained passes, run
+
+```powershell
+& $py -m pip install "rapidfuzz>=3,<4"
+& $py -m scripts.consensus work/vote-1800-0.json work/first.json work/second.json work/third.json
+& $py -m scripts.score_session work/reference.vtt work/vote 1800
+```
+
+This scoring example expects a single recording up to 1,800 seconds. The reference is used only by the last command.
 
 ## How the parts fit
 

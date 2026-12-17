@@ -82,3 +82,9 @@ def test_private_replay(tmp_path, monkeypatch, capsys):
     assert 'private phrase' not in printed
     assert json.loads(printed)['turns'] == 1
     assert not (tmp_path / 'owner').exists()
+    output = tmp_path / 'pass.json'
+    monkeypatch.setattr('sys.argv', ['replay_local', str(audio), str(tmp_path), '--save-pass', str(output)])
+    replay_local.main()
+    assert json.loads(output.read_text()) == {'text':'private phrase'}
+    with pytest.raises(SystemExit):
+        replay_local.main()

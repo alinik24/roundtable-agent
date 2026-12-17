@@ -14,7 +14,7 @@ Pick one reproducible meeting failure. A useful issue describes the expected tur
 Follow [setup](README.md#run-locally). From PowerShell with Node.js installed, run
 
 ```powershell
-& $py -m pip install pytest "jiwer>=4,<5"
+& $py -m pip install pytest "jiwer>=4,<5" "rapidfuzz>=3,<4"
 & $py -m pytest -q tests
 node --test tests/*.cjs
 node --check static/app.js
