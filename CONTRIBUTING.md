@@ -32,3 +32,20 @@ For a speech comparison, use [the replay command](README.md#measure-your-own-rec
 - [MCP tools](scripts/meeting_mcp.py) and [grant checks](meeting_stack/agent_access.py)
 
 Send a small pull request with one failing case, the fix and the test result. Include the upstream license and pinned revision when adopting code or weights. Do not commit generated credentials, model binaries, recordings, local databases or provider configuration.
+
+## Reproduce the streaming comparison
+
+Use an authorized local WAV. Only the scorer reads reference text. The NVIDIA file CLI sends audio in 160 ms chunks as fast as possible. It does not simulate browser pacing, network conditions or microphone quality. Its default endpointing differs from the app. Use [the pinned CLI](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/v0.3.1/docs/cli.md) and verified assets from the NVIDIA setup in the README. Run these commands from the project root using an empty work directory.
+
+```powershell
+Expand-Archive models/nvidia/cpu.zip -DestinationPath work/nvidia-runtime
+$nv = (Get-ChildItem work/nvidia-runtime -Recurse -Filter nemo-speech.exe | Select-Object -First 1).FullName
+& $nv transcribe work/workshop.wav --stream --model models/nvidia/asr.gguf --diar-model models/nvidia/diar.gguf --device cpu --json --output work/workshop-1800-0.json
+& $nv transcribe work/ES2004a.wav --stream --model models/nvidia/asr.gguf --diar-model models/nvidia/diar.gguf --device cpu --json --output work/ami.json
+& $nv diarize work/ES2004a.wav --model models/nvidia/diar.gguf --device cpu --format rttm --output work/ami.rttm
+& $py -m pip install "jiwer>=4,<5" "rapidfuzz>=3,<4" scipy
+& $py -m scripts.score_session work/workshop.vtt work/workshop 1800
+& $py -m scripts.score_ami work/ami_public_manual_1.6.2.zip work/ami.json --rttm work/ami.rttm
+```
+
+Use the [AMI manual annotations](https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip) and the [pinned mixed-headset recording](https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/blob/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/sdm/ES2004a.Mix-Headset.wav). Scoring uses four manual word files, excluding punctuation elements. It lowercases English and splits on non-alphanumerics. WER orders words by start time. cpWER finds the minimum total edit distance over speaker assignments, padding missing groups with empty streams. The optional RTTM comparison uses 10 ms frame centers with simultaneous annotated words as a proxy for overlap. This is not a full diarization error rate. Keep all audio, annotations, RTTM and transcript outputs outside Git.

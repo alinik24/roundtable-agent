@@ -51,6 +51,19 @@ Open [the speech workspace](http://127.0.0.1:8766). Confirm participant agreemen
 
 For the separate [WhisperLiveKit](https://github.com/QuentinFuxa/WhisperLiveKit) path, run `.\scripts\Setup-ASR.ps1` then `.\scripts\Start-MeetingStack.ps1 -Model base`. This uses a separate environment and downloads model weights. Splitting microphone and shared sound alone does not identify speakers.
 
+### NVIDIA streaming preview on Windows x64
+
+This separate option uses [NeMo-Speech.cpp v0.3.1](https://github.com/NVIDIA/NeMo-Speech.cpp/releases/tag/v0.3.1), [Nemotron 3.5 streaming ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) and [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization). Review the upstream licenses before downloading. From the same PowerShell session after installing the base requirements, run
+
+```powershell
+& $py -m scripts.nemotron models/nvidia --download
+& $py -m scripts.nemotron models/nvidia --port 8766
+```
+
+Open [the workspace](http://127.0.0.1:8766). The launcher checks the pinned archive and model hashes and runs one CPU speech server on a temporary loopback port. Stop with Ctrl+C. Each audio source gets its own streaming connection. Partial text is provisional. Final words carry timing, anonymous speaker labels where available and model revision. Eight possible labels do not imply eight people. Avoid this backend for Persian.
+
+This is an experiment for supervised tests. The CPU can lag behind audio, the system can miss quiet voices and the current app cannot independently attend a call. Keep the primary recording when accuracy matters.
+
 ### Local language and vision models
 
 Serve an installed model in Ollama on port 11434 or llama.cpp on port 8080. Replace `MODEL_ID` with its exact served name. Use `llamacpp` in place of `ollama` for that server. Append `--vision` only for an image-capable model.
@@ -73,10 +86,13 @@ We used the full [MIT OpenCourseWare brainstorming workshop](https://ocw.mit.edu
 | Timed large-v3 on a later WebRTC excerpt | 45 s | 23.3% |
 | Single large-v3 offline pass with level adjustment | 28 min 49 s | 19.99% |
 | Five offline passes aligned by word edits | 28 min 49 s | 19.40% |
+| NVIDIA CPU streaming CLI, Nemotron 3.5 + Nemotron 3 Diarization | 28 min 49 s | 28.32% |
 | Windows CPU WebSocket replay, Qwen3-ASR + Nemotron | 28 min 49 s | 35.45% |
 | Five offline passes plus Windows transcript | 28 min 49 s | **19.10%** |
 | [Pandemonium](https://github.com/BUTSpeechFIT/Pandemonium) joint transcription and diarization, best of four settings | 28 min 49 s | 35.69% |
 
+
+NVIDIA processed the full WebM audio converted to mono 16 kHz PCM in 1,778 seconds on a shared eight-thread Windows CPU. It made 343 substitutions, 289 deletions and 409 insertions. The live app separately flushed a 47-second sample with 13 partial updates but missed the audience proposal. The AMI ES2004a mixed-headset trial timed out after 40 minutes. No AMI WER, speaker accuracy or overlap result is available. See [reproduction steps](CONTRIBUTING.md#reproduce-the-streaming-comparison).
 
 The Windows replay flushed 217 windows in 1,356 seconds and stored 403 turns. It recovered the head-controlled game proposal but missed the following phrase. It made 355 substitutions, 121 deletions and 827 insertions. The run used one system lane on a development build before the storage optimization.
 

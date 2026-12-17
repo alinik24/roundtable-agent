@@ -36,3 +36,23 @@ def test_unsafe_native_url():
                 async with open_native(url, cap={}):
                     pytest.fail('unexpected connection')
     asyncio.run(run())
+
+
+def test_stalled_finalization_never_reports_success():
+    from unittest.mock import AsyncMock, Mock
+
+    async def run():
+        socket = AsyncMock()
+        decoder = Mock()
+        decoder.stdout.read = AsyncMock(return_value=b'')
+        decoder.wait = AsyncMock(return_value=0)
+        conn = NativeConnection(socket, decoder, dict(capture_id='fixture', source_kind='system', native_v3=True))
+        conn.flush_timeout = .01
+        await conn.send(b'')
+        await asyncio.wait_for(conn.flush_guard, 1)
+        socket.close.assert_awaited_once_with(code=1011, reason='speech finalization timed out')
+        socket.__aiter__.return_value = [json.dumps(dict(type='input_audio_buffer.committed'))]
+        with pytest.raises(TimeoutError):
+            async for message in conn:
+                assert 'ready_to_stop' not in message
+    asyncio.run(run())

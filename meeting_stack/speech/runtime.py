@@ -19,6 +19,15 @@ def wire_time(ms: int) -> str:
     return f'{hours}:{minutes:02d}:{remaining/1000:06.3f}'
 
 class NativeConnection:
+    flush_timeout = 120
+    flush_guard = None
+    expired = False
+
+    async def _expire_flush(self):
+        await asyncio.sleep(self.flush_timeout)
+        self.expired = True
+        await self.socket.close(code=1011, reason='speech finalization timed out')
+
     def __init__(self, socket, decoder, cap):
         self.socket,self.decoder,self.cap=socket,decoder,cap
         self.lines=[];self.partial='';self.flushing=False
@@ -40,6 +49,7 @@ class NativeConnection:
         if not data:
             self.flushing=True
             self.decoder.stdin.close()
+            self.flush_guard = asyncio.create_task(self._expire_flush())
             return
         self.decoder.stdin.write(data)
         await self.decoder.stdin.drain()
@@ -69,6 +79,8 @@ class NativeConnection:
                 elif event.type=='Endpoint':
                     if not self.flushing:raise RuntimeError('unexpected runtime end')
                     await self.pump
+                    if self.expired:raise TimeoutError('speech finalization timed out')
+                    if self.flush_guard:self.flush_guard.cancel()
                     yield json.dumps({'type':'ready_to_stop'})
                     return
             if changed:
@@ -87,7 +99,7 @@ async def open_native(url: str, *, cap: dict):
         raise ValueError('Native speech must run locally')
     ffmpeg=shutil.which('ffmpeg')
     if not ffmpeg:raise RuntimeError('ffmpeg is required for encoded browser audio')
-    async with connect(url,proxy=None,max_size=32*1024*1024,open_timeout=10,ping_timeout=60) as socket:
+    async with connect(url,proxy=None,max_size=32*1024*1024,open_timeout=10,ping_timeout=60,close_timeout=5) as socket:
         greeting=json.loads(await asyncio.wait_for(socket.recv(),10))
         if greeting.get('type')!='session.created':raise RuntimeError('NeMo readiness failed')
         await socket.send(json.dumps({'type':'session.update','session':{'sample_rate':16000,'language':'auto','word_timestamps':True,'speaker_diarization':True,'endpointing_ms':800}}))
@@ -97,8 +109,13 @@ async def open_native(url: str, *, cap: dict):
         connection=NativeConnection(socket,decoder,cap)
         try:yield connection
         finally:
-            connection.pump.cancel()
+            tasks = [connection.pump]
+            if connection.flush_guard:
+                tasks.append(connection.flush_guard)
+            for task in tasks:
+                task.cancel()
             if decoder.returncode is None:
                 with contextlib.suppress(ProcessLookupError):decoder.kill()
-            await decoder.wait()
-            await asyncio.gather(connection.pump,return_exceptions=True)
+            await asyncio.gather(*tasks,return_exceptions=True)
+            # Drain stdout after cancellation so a full pipe cannot stall wait().
+            await decoder.communicate()
