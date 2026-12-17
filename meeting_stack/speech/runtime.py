@@ -8,6 +8,10 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 from websockets.asyncio.client import connect
 from .backends import translate_frame
+from .nemo import map_nemo_frame
+from .contract import validate_event
+
+V3_REVISION = 'nemo-speech.cpp/v0.3.1;asr=ea30d66debe3740a08b573244286791d423d6b3e;diar=52a432672732425e4c19765b9fec9b5810e6f4ba'
 
 def wire_time(ms: int) -> str:
     hours,remaining=divmod(ms,3600000)
@@ -46,7 +50,13 @@ class NativeConnection:
         yield json.dumps({'type':'config','useAudioWorklet':False,'backend':'nemo','diarization':True})
         async for raw in self.socket:
             frame=json.loads(raw)
-            events=translate_frame('nemo',frame,cap=self.cap)
+            if self.cap.get('native_v3'):
+                events=map_nemo_frame(frame,cap=self.cap,backend='nemotron-3.5-asr',backend_revision=V3_REVISION)
+                for event in events:
+                    validate_event(event)
+            else:
+                events=translate_frame('nemo',frame,cap=self.cap)
+            previous=len(self.lines)
             changed=False
             for event in events:
                 if event.type=='BackendError':raise RuntimeError(event.text)
@@ -61,23 +71,29 @@ class NativeConnection:
                     await self.pump
                     yield json.dumps({'type':'ready_to_stop'})
                     return
-            if changed:yield json.dumps({'lines':self.lines,'buffer_transcription':self.partial})
+            if changed:
+                message={'buffer_transcription':self.partial}
+                if len(self.lines)>previous:
+                    message['lines']=self.lines
+                yield json.dumps(message)
         if self.pump.done():await self.pump
         raise RuntimeError('NeMo disconnected without flush')
 
 @asynccontextmanager
 async def open_native(url: str, *, cap: dict):
-    if urlsplit(url).hostname not in ('127.0.0.1','localhost','::1'):
+    target=urlsplit(url)
+    if (target.hostname not in ('127.0.0.1','localhost','::1') or target.scheme!='ws'
+            or target.username is not None or target.query or target.fragment):
         raise ValueError('Native speech must run locally')
     ffmpeg=shutil.which('ffmpeg')
     if not ffmpeg:raise RuntimeError('ffmpeg is required for encoded browser audio')
-    async with connect(url,max_size=32*1024*1024,open_timeout=10,ping_timeout=60) as socket:
+    async with connect(url,proxy=None,max_size=32*1024*1024,open_timeout=10,ping_timeout=60) as socket:
         greeting=json.loads(await asyncio.wait_for(socket.recv(),10))
         if greeting.get('type')!='session.created':raise RuntimeError('NeMo readiness failed')
         await socket.send(json.dumps({'type':'session.update','session':{'sample_rate':16000,'language':'auto','word_timestamps':True,'speaker_diarization':True,'endpointing_ms':800}}))
         response=json.loads(await asyncio.wait_for(socket.recv(),10))
         if response.get('type')!='session.updated':raise RuntimeError('NeMo session setup failed')
-        decoder=await asyncio.create_subprocess_exec(ffmpeg,'-hide_banner','-loglevel','error','-i','pipe:0','-f','s16le','-ar','16000','-ac','1','pipe:1',stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL)
+        decoder=await asyncio.create_subprocess_exec(ffmpeg,'-hide_banner','-loglevel','error','-protocol_whitelist','pipe','-i','pipe:0','-vn','-f','s16le','-ar','16000','-ac','1','pipe:1',stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL)
         connection=NativeConnection(socket,decoder,cap)
         try:yield connection
         finally:

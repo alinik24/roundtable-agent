@@ -113,7 +113,12 @@ async function savePreparationChecklist(items){
   catch(error){$('prepStatus').textContent='Checklist changes are still a local draft. '+error.message;throw error;}
   finally{prepSaving=false;$('meetings').disabled=Boolean(audioSocket||audioStarting);renderPreparationChecklist();}
 }
-function clearMeetingDrafts(){for(const id of ['person','note','taskDue','source','evidenceTitle','quote','ask'])$(id).value='';$('taskOwner').value='';$('kind').value='note';$('memorySources').replaceChildren();$('memorySourceField').style.display='none';$('result').textContent='';$('partial').textContent='';$('audioState').textContent='Local WhisperLiveKit transcribes the stream. This adapter does not save audio.';$('voiceState').textContent='Choose “Read draft aloud” on a saved assistant result to hear it through a voice installed in this browser.';window.speechSynthesis?.cancel?.();audioChunksSent=0;asrMessagesReceived=0;lastAsrMessageAt=0;renderStreamHealth();submittedCorrections.clear();observedSegments.clear();selectedMemoryIds.clear();selectedSeriesGoalIds.clear();correctionNextAt=0;predictionLastAt=0;predictionLastSignature='';prepEdited=false;}
+function speechLabel(){
+  if(modelData.speech_backend==='nemo')return 'Local Nemotron streaming · anonymous speakers · experimental. Check overlapping speech.';
+  if(modelData.speech_backend==='local_turns')return 'Local Qwen + Nemotron · experimental · 8-second windows. Overlapping speech may be missed.';
+  return 'Local WhisperLiveKit transcribes the stream. This adapter does not save audio.';
+}
+function clearMeetingDrafts(){for(const id of ['person','note','taskDue','source','evidenceTitle','quote','ask'])$(id).value='';$('taskOwner').value='';$('kind').value='note';$('memorySources').replaceChildren();$('memorySourceField').style.display='none';$('result').textContent='';$('partial').textContent='';$('audioState').textContent=speechLabel();$('voiceState').textContent='Choose “Read draft aloud” on a saved assistant result to hear it through a voice installed in this browser.';window.speechSynthesis?.cancel?.();audioChunksSent=0;asrMessagesReceived=0;lastAsrMessageAt=0;renderStreamHealth();submittedCorrections.clear();observedSegments.clear();selectedMemoryIds.clear();selectedSeriesGoalIds.clear();correctionNextAt=0;predictionLastAt=0;predictionLastSignature='';prepEdited=false;}
 function updateControls(){
   const open=Boolean(state)&&!state.meeting.closed,meeting=state?.meeting;
   $('stop').disabled=!activeAudio();
@@ -324,7 +329,7 @@ bind('pauseCapture',()=>capturePaused&&!audioSocket?startAudio(lastCaptureWithSy
   populateSpeechVoices();window.speechSynthesis?.addEventListener?.('voiceschanged',populateSpeechVoices);
   updateModeUi('group_meeting',defaultPersona('group_meeting'),true);prepMode='group_meeting';prepItems=checklistTemplate(prepMode);renderPreparationChecklist();$('kind').dispatchEvent(new Event('change'));
   await listMeetings();modelData=await api('/api/models');fillModelPicker();
-  if(modelData.speech_backend==='local_turns')$('audioState').textContent='Local Qwen + Nemotron · experimental · 8-second windows. Overlapping speech may be missed.';
+  if(!activeAudio())$('audioState').textContent=speechLabel();
 
 })().catch(e=>status(e.message,true));
 if(automationTimer)clearInterval(automationTimer);automationTimer=setInterval(()=>scanAutomation().catch(e=>console.warn('Meeting suggestions paused:',e.message)),2000);

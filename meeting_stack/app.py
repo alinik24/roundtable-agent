@@ -592,7 +592,7 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
                 return
             if backend=='nemo':
                 from .speech.runtime import open_native
-                connection=open_native(r.runtime['nemo_ws'],cap={'capture_id':cap['id'],'source_kind':cap.get('source_kind','microphone')})
+                connection=open_native(r.runtime['nemo_ws'],cap={'native_v3':r.runtime.get('native_v3',False),'capture_id':cap['id'],'source_kind':cap.get('source_kind','microphone')})
             elif backend=='wlk':
                 connection=connect(r.runtime['asr_ws']+'?mode=full',max_size=32*1024*1024,open_timeout=10,ping_timeout=60)
             else:raise PolicyError('unsupported_speech_backend')
