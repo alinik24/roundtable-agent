@@ -72,6 +72,16 @@ class AgentAccess:
         if doc['meeting_id']!=self.mid or doc.get('sharing')!='team':raise PolicyError('document_not_shared_with_agent')
         return doc
 
+    def search_speech(self, query: str):
+        self.grant()
+        if not query.strip() or len(query)>250:
+            raise PolicyError('invalid_search')
+        words=query.casefold().split()
+        rows=[{k:x[k] for k in ('id','revision','text','start_ms','source_kind','speaker_name')}
+              for x in self.store.transcript(self.mid) if all(w in x['text'].casefold() for w in words)]
+        self.grant()
+        return {'matches':rows[:20], 'total':len(rows), 'truncated':len(rows)>20}
+
     def propose(self, title: str, body: str, source_revisions: dict[str,int]):
         self.grant()
         if not title.strip() or len(title)>200 or not body.strip() or len(body)>30000 or len(source_revisions)>2000:raise PolicyError('invalid_proposal')

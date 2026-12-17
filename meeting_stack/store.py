@@ -197,10 +197,16 @@ class Store:
         return self.put(meeting,'capture',{'offset_ms':max(0,round((time.time()-m['started_at'])*1000)),
                                            'completed':False,'source_kind':source_kind})
 
-    def ingest(self, meeting: str, capture: str, lines: list[dict]) -> int:
+    def ingest(self, meeting: str, capture: str, lines: list[dict], *, caption_digest=None) -> int:
         m=self.meeting(meeting)
         if not has_capture_consent(m):raise PolicyError('recording_consent_required')
-        cap=self.get(capture,'capture')
+        if caption_digest:
+            if m.get('archived'):raise PolicyError('meeting_in_trash')
+            cap=dict(id=capture,kind='capture',meeting_id=meeting,source_kind='captions',
+                     offset_ms=0,completed=True,caption_sha256=caption_digest)
+        else:
+            cap=self.get(capture,'capture')
+            if cap.get('source_kind')=='captions':raise PolicyError('caption_track_is_immutable')
         if m.get('closed'):raise PolicyError('meeting_closed')
         if cap['meeting_id'] != meeting:raise PolicyError('cross_meeting_capture')
         normalized=[]
@@ -217,6 +223,13 @@ class Store:
                 'text':text,'start_ms':cap['offset_ms']+start,'end_ms':cap['offset_ms']+end,'source':line}))
         changed=0
         with self.connect() as c:
+            if caption_digest:
+                c.execute('BEGIN IMMEDIATE')
+                if c.execute("SELECT 1 FROM objects WHERE meeting=? AND kind='capture'",(meeting,)).fetchone():
+                    raise PolicyError('captions_require_empty_meeting')
+                c.execute('INSERT INTO objects VALUES(?,?,?,?,?)',(capture,meeting,'capture',json.dumps(cap),time.time()))
+                c.execute('INSERT INTO audit(meeting,action,data,created) VALUES(?,?,?,?)',
+                          (meeting,'create:capture',json.dumps(dict(id=capture,before=None,after=cap)),time.time()))
             count=c.execute('SELECT COUNT(*) FROM segments WHERE capture=?',(capture,)).fetchone()[0]
             if len(normalized)<count:raise PolicyError('asr_snapshot_shrank_preserved_previous_data')
             for i,data in normalized:
@@ -249,7 +262,9 @@ class Store:
             data=json.loads(row['data'])
             pid=overrides.get(row['id']) or mappings.get((data['capture_id'],data['speaker_cluster']))
             result.append({'id':row['id'],'revision':row['revision'],**data,'participant_id':pid,
-                           'speaker_name':participants.get(pid,{}).get('name','Unknown '+data['speaker_cluster'])})
+                           'speaker_name':participants.get(pid,{}).get('name',
+                               ('Caption · '+data['speaker_cluster']) if data.get('source_kind')=='captions'
+                               else 'Unknown '+data['speaker_cluster'])})
         return sorted(result,key=lambda x:(x['start_ms'],x['capture_id'],x['source_index']))
 
     def search(self, query: str, meeting: str) -> list[dict]:

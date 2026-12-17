@@ -109,10 +109,14 @@ class CommandInput(Input):
     automatic: bool=False
     extract_events: bool=False
     companion_reply: bool=False
+    panel_review: bool=False
     reprocess: bool=False
     transcript_layer: Literal['original','refined']='original'
     memory_ids: list[str]=Field(default_factory=list,max_length=10)
     series_goal_ids: list[str]=Field(default_factory=list,max_length=10)
+class CaptionInput(Input):
+    text: str=Field(min_length=1,max_length=2000000)
+
 class SnapshotInput(Input):
     capture_id: str
     lines: list[dict]=Field(max_length=20000)
@@ -139,7 +143,10 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
             job=await queue.get()
             try:
                 store.put(job['meeting_id'],'job',{**job,'status':'running'},job['id'])
-                if job['command']=='translate':
+                if job.get('panel_review'):
+                    from .panel import run_panel
+                    artifact=await run_panel(r,store,llm,job)
+                elif job['command']=='translate':
                     from .translation import run_translation
                     artifact=await run_translation(r,store,llm,job)
                 else:artifact=await run_job(r,store,llm,job)
@@ -299,6 +306,14 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
             raise PolicyError('cross_meeting_identity')
         ident=mid+':speaker:'+body.capture_id+':'+body.speaker_cluster
         result=store.put(mid,'speaker_mapping',body.model_dump(),ident);broker.publish(mid);return result
+    @app.post('/api/meetings/{mid}/captions')
+    async def import_captions(mid: str,body: CaptionInput):
+        from .captions import parse_captions
+        lines,digest=await asyncio.to_thread(parse_captions,body.text)
+        count=store.ingest(mid,new_id(),lines,caption_digest=digest)
+        broker.publish(mid)
+        return {'changed':count,'source':'captions'}
+
     @app.post('/api/meetings/{mid}/captures')
     async def new_capture(mid: str):return store.capture(mid)
     @app.post('/api/meetings/{mid}/transcript')
@@ -409,6 +424,11 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
     @app.post('/api/meetings/{mid}/commands')
     async def command(mid: str,body: CommandInput):
         meeting=store.meeting(mid)
+        if body.panel_review:
+            if not body.companion_reply or not r.routes.get('chat'):
+                raise PolicyError('panel_requires_companion_chat')
+            if any(j.get('panel_review') and j['status'] in ('queued','running') for j in store.objects(mid,'job')):
+                raise PolicyError('panel_already_running')
         if body.companion_reply and (
             body.command != 'chat' or body.automatic or not 1 <= len(body.segment_ids) <= 12
             or body.transcript_layer != 'original' or body.memory_ids or body.series_goal_ids

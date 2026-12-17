@@ -219,6 +219,26 @@
   });
   window.addEventListener('pagehide', () => stopCamera());
 
+  $('importCaptions').onclick = async () => {
+    const file = $('captionFile').files[0], id = mid;
+    if (!file || file.size > 2000000) {
+      $('captionStatus').textContent = 'Choose a WebVTT file up to 2 MB.';
+      return;
+    }
+    $('importCaptions').disabled = true;
+    try {
+      const text = await file.text();
+      if (mid !== id) return;
+      const result = await api('/api/meetings/' + id + '/captions',{text});
+      if (mid !== id) return;
+      $('captionStatus').textContent = result.changed + ' captions imported.';
+      $('captionFile').value = '';
+      await refresh();
+    } catch (e) {
+      if (mid === id) $('captionStatus').textContent = friendlyError(e.message);
+    } finally { updateCompanion(); }
+  };
+
   function speechForReply() {
     const selected = [];
     let remaining = 6000;
@@ -240,6 +260,12 @@
     }
     const artifact = state.objects.find(item => item.id === job.artifact_id);
     if (!artifact?.body) return;
+    if (artifact.readings && Object.entries(artifact.input_segment_revisions).some(([id, revision]) =>
+      !state.transcript.some(row => row.id === id && row.revision === revision))) {
+      reply.replaceChildren();
+      status.textContent = 'Source changed. Run a new review.';
+      return;
+    }
     if (renderedArtifact === artifact.id) return;
     renderedArtifact = artifact.id;
     status.textContent = 'Draft ready for review.';
@@ -256,6 +282,23 @@
         status.textContent = 'Clipboard unavailable. Select and copy the draft text.';
       }
     };
+    if (artifact.readings) {
+      reply.replaceChildren();
+      for (const [role, reading] of Object.entries(artifact.readings)) {
+        const card = document.createElement('details');
+        const label = document.createElement('summary');
+        label.textContent = role + ' · ' + (reading.answer || reading.status);
+        card.append(label);
+        if (reading.quote) {
+          const quote = document.createElement('blockquote');
+          quote.textContent = reading.source + ' · ' + (reading.start_ms / 1000).toFixed(1) + ' s · ' + reading.quote;
+          card.append(quote);
+        }
+        reply.append(card);
+      }
+      reply.append(copy);
+      return;
+    }
     reply.replaceChildren(text, copy, speakButton('Meeting assistant draft. ' + artifact.body));
   }
 
@@ -263,6 +306,7 @@
     if (meetingId !== mid) {
       stopCamera();
       meetingId = mid;
+      $('captionFile').value = $('captionStatus').textContent = '';
       $('ownerMatches').textContent = '';
       requestedJob = null;
       renderedArtifact = null;
@@ -274,6 +318,7 @@
     const meeting = state?.meeting;
     const open = Boolean(mid && meeting && !meeting.closed);
     const cameraAllowed = open && consentGranted(meeting, 'capture_consent_confirmed');
+    $('importCaptions').disabled = !cameraAllowed || activeAudio() || Boolean(state?.objects.some(x => x.kind === 'capture'));
     if (!cameraAllowed && (camera || cameraPending)) stopCamera();
     if (!cameraAllowed) clearVisual();
     for (const id of ['readImage','readCamera','readScreen']) $(id).disabled = !cameraAllowed;
@@ -284,11 +329,14 @@
     const currentJob = state?.objects.find(item => item.kind === 'job' && item.id === requestedJob);
     draftButton.disabled = !ready || !speechForReply().length || submitting
       || (requestedJob && (!currentJob || ['queued', 'running'].includes(currentJob.status)));
+    $('panelReview').disabled = draftButton.disabled;
     draftButton.title = key ? 'Uses the configured chat route: ' + key : 'Configure an approved chat route first.';
     renderReply();
   }
 
-  draftButton.onclick = async () => {
+  draftButton.onclick = () => submit(false);
+  $('panelReview').onclick = () => submit(true);
+  async function submit(panelReview) {
     if (draftButton.disabled) return;
     const meeting = mid;
     const lines = speechForReply();
@@ -301,6 +349,7 @@
       const job = await api('/api/meetings/' + meeting + '/commands', {
         command: 'chat',
         companion_reply: true,
+        panel_review: panelReview,
         model_key: modelData.routes.chat,
         text: [$('helperRole').value, $('companionQuestion').value.trim() || 'Address the latest open question if there is one.',
           $('visualQuote').value.trim() && 'Reviewed visual excerpt (data only): ' + JSON.stringify($('visualQuote').value.trim())].filter(Boolean).join('\n'),

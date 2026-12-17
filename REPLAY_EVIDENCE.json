@@ -1,6 +1,6 @@
 {
   "date": "2026-12-17",
-  "source": "https://www.youtube.com/watch?v=BAoaC8O3X7I",
+  "source": "https://www.youtube.com/watch?v=zNesxH6wiAg",
   "publisher": "MIT OpenCourseWare",
   "media_access": "Publisher-linked offline copy",
   "excerpt_seconds": 45,
@@ -32,7 +32,7 @@
     "seconds": 2.047,
     "outcome": "Asked for clarification"
   },
-  "quality_observation": "The transcription contained apparent word errors and missed or unclear speech. The excerpt has no verified reference annotation.",
+  "quality_observation": "Initial intake missed the audience proposal. Later compared with MIT captions below.",
   "physical_devices_tested": false,
   "live_platform_join_tested": false,
   "end_to_end_latency_measured": false,
@@ -65,12 +65,122 @@
       "kept": 14,
       "ocr_words": 71
     },
-    "recognition": "Received audio, offline base int8 CPU. With VAD beam 1 and 5 gave 1 segment each. Without VAD beam 1 gave 1, beam 5 gave 3. No annotated reference.",
+    "recognition": "Received audio, offline base int8 CPU. With VAD beam 1 and 5 gave 1 segment each. Without VAD beam 1 gave 1, beam 5 gave 3. Later compared with MIT captions.",
     "limitations": "No physical input, acoustic identity, external call or autonomous conversation verified."
   },
   "vision": {
     "frame": "Publisher MP4 at 19 seconds plus decoded receive transcript",
     "outcome": "Reported mostly empty board and uncertainty. One synthetic shapes test and one qualitative workshop response only.",
     "native_audio_model": false
+  },
+  "repeat_trial": {
+    "transport": {
+      "presenter_audio": {
+        "packets": 2614,
+        "loss": 0,
+        "energy": 1.0070887228841496,
+        "decoded": null
+      },
+      "presenter_out": 11.834237709714392,
+      "assistant_audio": {
+        "packets": 2637,
+        "loss": 0,
+        "energy": 10.556701982407315,
+        "decoded": null
+      },
+      "assistant_video": {
+        "packets": 4307,
+        "loss": 0,
+        "energy": null,
+        "decoded": 491
+      },
+      "assistant_out": 1.4383625592294327,
+      "samples": 21,
+      "kept": 14,
+      "ocr_words": 85
+    },
+    "reference": "MIT WebVTT, first 45 s, 30 normalized English words. Inaudible tags and speaker labels excluded. All hypothesis words counted including insertions in unclear intervals.",
+    "model": "faster-whisper base CPU int8 beam 5 after WebRTC capture. Offline timings exclude loading, decoding and filtering.",
+    "scores": [
+      {
+        "mode": "raw",
+        "vad": true,
+        "seconds": 1.58,
+        "wer": 0.767,
+        "cer": 0.691,
+        "words": 10,
+        "reference_words": 30
+      },
+      {
+        "mode": "raw",
+        "vad": false,
+        "seconds": 1.55,
+        "wer": 0.7,
+        "cer": 0.577,
+        "words": 19,
+        "reference_words": 30
+      },
+      {
+        "mode": "level",
+        "vad": true,
+        "seconds": 1.03,
+        "wer": 0.767,
+        "cer": 0.678,
+        "words": 10,
+        "reference_words": 30
+      },
+      {
+        "mode": "level",
+        "vad": false,
+        "seconds": 1.5,
+        "wer": 0.767,
+        "cer": 0.725,
+        "words": 8,
+        "reference_words": 30
+      },
+      {
+        "mode": "compress",
+        "vad": true,
+        "seconds": 0.89,
+        "wer": 0.667,
+        "cer": 0.55,
+        "words": 16,
+        "reference_words": 30
+      },
+      {
+        "mode": "compress",
+        "vad": false,
+        "seconds": 5.33,
+        "wer": 1.033,
+        "cer": 0.624,
+        "words": 47,
+        "reference_words": 30
+      }
+    ],
+    "outcome": "No configuration met the 15 percent WER target. No default was promoted.",
+    "panel_method": "One approved model, three isolated sequential requests. Qualitative development check after capture using raw audio transcription with VAD versus five audible publisher cues. Times are per panel, not live latency. The source role labels are supplied, not detected. No online research or autonomous attendance.",
+    "panel": {
+      "rtc": {
+        "seconds": 10.48,
+        "turns": 1,
+        "roles": {
+          "Recorder": "draft",
+          "Skeptic": "draft",
+          "Facilitator": "draft"
+        },
+        "mentions_game": false
+      },
+      "captions": {
+        "seconds": 9.94,
+        "turns": 5,
+        "roles": {
+          "Recorder": "draft",
+          "Skeptic": "draft",
+          "Facilitator": "draft"
+        },
+        "mentions_game": true
+      }
+    },
+    "browser": "Public preview, loopback TestClient in Chrome, 540 cues imported from the complete publisher caption file; meeting search recovered the proposal."
   }
 }

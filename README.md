@@ -48,6 +48,12 @@ Restart the workspace after qualification. Seven synthetic questions check chat 
 
 [Freefall](https://github.com/walidboulanouar/freefall/tree/4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee) provides frame change detection, downscaling, JPEG encoding, frame types and image-message formatting. Its [MIT notice](meeting_stack/freefall/LICENSE) travels with the source. Roundtable supplies the browser device controls, speech history, model checks and owner review. Desktop clicks and keyboard injection are excluded. [Lucide](static/vendor/lucide/LICENSE) supplies interface icons.
 
+## Review a recorded meeting
+
+1. Create a new empty meeting. Open **Meeting companion → Import captions** and choose a WebVTT file. Labels from the file are marked as captions. Imported records follow the meeting’s AI settings.
+2. Enter a phrase and select **Search this meeting**. This stays local. Granted MCP clients can also call `search_speech` for timestamped, revision-linked matches. Revocation applies to subsequent calls.
+3. With a qualified chat model, select **Ask recorder, skeptic & facilitator**. Three sequential calls read the same recent turns independently. Expand a response to inspect its source. Responses remain drafts. These requests have no web, shell or messaging tools.
+
 ## What we tested
 
 The [MIT workshop](https://ocw.mit.edu/courses/res-3-003-learn-to-build-your-own-videogame-with-the-unity-game-engine-and-microsoft-kinect-january-iap-2017/resources/collaboration-ideation-and-brainstorming/) played through two local WebRTC peers. We measured received sound in both directions and decoded video. Return speech was a prepared WAV. [Results](REPLAY_EVIDENCE.json) include limitations. This is a transport test. Neither speaker accuracy nor live reasoning latency has been established.
@@ -59,6 +65,18 @@ To reproduce, supply a short permitted MP4 and a reviewed WAV. The trial uses an
 .\.venv\Scripts\python.exe -m pytest -q
 node --test tests/companion.test.cjs
 .\.venv\Scripts\python.exe -m scripts.browser_room_trial workshop.mp4 reply.wav
+```
+
+### Recognition quality
+
+The 45-second workshop excerpt exposed a serious failure. On a second replay the baseline missed the audience proposal. Word error was 76.7% against 30 audible caption words. The best of six preprocessing and voice-activity configurations still had 66.7% error. The same three-role review found the proposal when supplied with publisher captions. This small, noisy example is a regression fixture, not a population estimate.
+
+For a matched comparison, use a 45-second clip starting at the beginning of the workshop, the corresponding full English caption file and a locally cached faster-whisper base model. The first command saves received audio locally. Run in an empty test directory within the checkout or change the output filename between runs.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-replay.txt
+.\.venv\Scripts\python.exe -m scripts.browser_room_trial workshop.mp4 reply.wav received.webm
+.\.venv\Scripts\python.exe -m scripts.score_workshop received.webm workshop.vtt
 ```
 
 ## Contributing
