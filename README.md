@@ -1,4 +1,6 @@
-# Roundtable Agent
+# TurnCite
+
+[Previously Roundtable Agent](https://github.com/alinik24/turncite/commits/main/) · [Report a reproducible issue](https://github.com/alinik24/turncite/issues)
 
 **Local meeting transcription for Windows with AI notes you can trace back to the conversation.**
 
@@ -109,6 +111,6 @@ This scoring example expects a single recording up to 1,800 seconds. The referen
 
 Browser MediaRecorder → per-source WebSocket → FFmpeg → [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and Sortformer → timestamped SQLite turns → search, review and scoped MCP access.
 
-[Freefall](https://github.com/walidboulanouar/freefall/tree/4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee) supplies frame change detection, downscaling, JPEG encoding, frame types and image-message formatting. Its [MIT notice](meeting_stack/freefall/LICENSE) accompanies the source. Roundtable handles device selection, evidence and review. Desktop input automation is excluded. Icons come from [Lucide](static/vendor/lucide/LICENSE).
+[Freefall](https://github.com/walidboulanouar/freefall/tree/4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee) supplies frame change detection, downscaling, JPEG encoding, frame types and image-message formatting. Its [MIT notice](meeting_stack/freefall/LICENSE) accompanies the source. TurnCite handles device selection, evidence and review. Desktop input automation is excluded. Icons come from [Lucide](static/vendor/lucide/LICENSE).
 
 [Contributors](CONTRIBUTING.md) can start with one reproducible missed turn, an overlap fixture or a failing model contract. Keep raw meetings and credentials private.

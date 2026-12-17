@@ -77,7 +77,7 @@ def calendar_bytes(draft):
     if not draft['starts_at']:raise PolicyError('calendar_time_not_selected')
     def stamp(value):return datetime.fromisoformat(value).astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     def escape(value):return value.replace('\\','\\\\').replace('\r\n','\n').replace('\r','\n').replace('\n','\\n').replace(';','\\;').replace(',','\\,')
-    values=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Meeting Stack//Reviewed draft//EN','METHOD:PUBLISH',
+    values=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TurnCite//Reviewed draft//EN','METHOD:PUBLISH',
             'BEGIN:VEVENT','UID:'+draft['id'].replace(':','-')+'@meeting-stack.local',
             'DTSTAMP:'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ'),
             'DTSTART:'+stamp(draft['starts_at']),'DTEND:'+stamp(draft['ends_at']),

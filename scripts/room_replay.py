@@ -88,15 +88,15 @@ async def run(args):
     pcm = wav_pcm(args.wav)
     if not 0 < len(pcm) <= 120 * RATE * 2:
         raise ValueError('Choose a nonempty excerpt of at most 120 seconds')
-    name = 'roundtable-replay-' + uuid.uuid4().hex[:12]
+    name = 'turncite-replay-' + uuid.uuid4().hex[:12]
     sender, agent = rtc.Room(), rtc.Room()
     incoming = attach_receiver(agent, 'Brainstorm replay', 122)
-    outgoing = attach_receiver(sender, 'Roundtable AI assistant', 32)
+    outgoing = attach_receiver(sender, 'TurnCite AI assistant', 32)
     url = f'ws://127.0.0.1:{args.port}'
     try:
         async with asyncio.timeout(165):
             await sender.connect(url, dev_token(name, 'Brainstorm replay'))
-            await agent.connect(url, dev_token(name, 'Roundtable AI assistant'))
+            await agent.connect(url, dev_token(name, 'TurnCite AI assistant'))
             started = time.monotonic()
             await publish(sender, pcm, 'recorded-brainstorming', incoming[0])
             received = bytes(incoming[1])

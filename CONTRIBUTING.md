@@ -1,4 +1,4 @@
-# Contribute to Roundtable Agent
+# Contribute to TurnCite
 
 Pick one reproducible meeting failure. A useful issue describes the expected turn, what the app did and the shortest synthetic or redistributable fixture that reproduces it. Leave out personal names, meeting exports, local paths and network details.
 

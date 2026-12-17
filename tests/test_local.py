@@ -54,6 +54,8 @@ def test_browser_isolation(tmp_path, monkeypatch):
     with TestClient(create_app(),base_url='http://127.0.0.1') as client:
         assert client.get('/api/models',headers={'origin':'https://example.invalid'}).status_code==403
         response=client.get('/')
+        assert '<title>TurnCite</title>' in response.text and '>TurnCite<small' in response.text
+        assert client.get('/openapi.json').json()['info']['title'] == 'TurnCite'
         assert response.headers['x-frame-options']=='DENY'
         assert response.headers['referrer-policy']=='no-referrer'
         assert "frame-ancestors 'none'" in response.headers['content-security-policy']

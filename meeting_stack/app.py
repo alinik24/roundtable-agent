@@ -180,7 +180,7 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
         if hasattr(app.state,'shutdown_agents'):await app.state.shutdown_agents()
         if client is None:await llm.close()
 
-    app=FastAPI(title='Roundtable Agent',version='0.1.0',lifespan=lifespan)
+    app=FastAPI(title='TurnCite',version='0.1.0',lifespan=lifespan)
     app.state.store=store;app.state.registry=r
     runtime_build=StartupBuild(r.root,code_root=Path(__file__).resolve().parents[1])
     app.state.build=runtime_build

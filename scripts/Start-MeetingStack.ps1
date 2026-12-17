@@ -82,7 +82,7 @@ try{
     $States=@{}
     foreach($Candidate in $Candidates){
         $States[$Candidate]=Get-ListenerState 'bridge' $Candidate
-        if($States[$Candidate] -eq 'unhealthy'){throw "The existing Meeting Stack on port $Candidate is unhealthy; inspect its logs. No service was stopped."}
+        if($States[$Candidate] -eq 'unhealthy'){throw "The existing TurnCite on port $Candidate is unhealthy; inspect its logs. No service was stopped."}
         if($States[$Candidate] -eq 'healthy'){$ChosenPort=$Candidate;break}
     }
     if(-not $ChosenPort){foreach($Candidate in $Candidates){if($States[$Candidate] -eq 'free'){$ChosenPort=$Candidate;break}}}
@@ -107,7 +107,7 @@ try{
     if(-not $BridgeReady){
         $Arguments=@('-m','uvicorn','meeting_stack.app:create_app','--factory','--host','127.0.0.1','--port',"$ChosenPort",'--no-access-log')
         $Process=Start-Process -FilePath $BridgePython -ArgumentList $Arguments -WorkingDirectory $Root -WindowStyle Hidden -RedirectStandardOutput (Join-Path $LogDirectory "bridge-$Stamp.out.log") -RedirectStandardError (Join-Path $LogDirectory "bridge-$Stamp.err.log") -PassThru
-        Write-Host 'Opening Meeting Stack...'
+        Write-Host 'Opening TurnCite...'
         Wait-Service 'bridge' $ChosenPort $Process.Id
     }
     $Url="http://127.0.0.1:$ChosenPort/"

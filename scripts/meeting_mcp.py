@@ -9,7 +9,7 @@ from meeting_stack.store import Store
 
 
 def build_server(access):
-    server=MCPServer('Meeting Stack')
+    server=MCPServer('TurnCite')
 
     @server.tool()
     def read_meeting(offset: int=0, limit: int=100) -> dict:

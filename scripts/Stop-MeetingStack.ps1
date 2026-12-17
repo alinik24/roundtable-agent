@@ -24,7 +24,7 @@ if(-not $ConsoleHelper){
     return
 }
 $Health=Invoke-RestMethod "http://127.0.0.1:$Port/health" -TimeoutSec 3
-if($Health.ok -ne $true -or $Health.mode -ne 'single_user_local_starter'){throw 'This port is not Meeting Stack.'}
+if($Health.ok -ne $true -or $Health.mode -ne 'single_user_local_starter'){throw 'This port is not TurnCite.'}
 if($Health.active_captures -gt 0 -or @(Get-NetTCPConnection -State Established -LocalPort 8000 -ErrorAction SilentlyContinue).Count){throw 'Recording is active. Stop and flush recording first.'}
 $Meetings=Invoke-RestMethod "http://127.0.0.1:$Port/api/meetings" -TimeoutSec 5
 foreach($Meeting in $Meetings){
@@ -77,4 +77,4 @@ try{
     }
     if(Get-Process -Id $TargetId -ErrorAction SilentlyContinue){throw 'Graceful shutdown timed out; no forced termination performed.'}
 }finally{[MeetingStackConsoleStop]::FreeConsole()|Out-Null}
-Write-Output "Meeting Stack on port $Port stopped gracefully. Speech service and meeting data retained."
+Write-Output "TurnCite on port $Port stopped gracefully. Speech service and meeting data retained."
