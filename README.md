@@ -66,13 +66,13 @@ For predominantly Persian recordings, the independently tested compact [Shenava 
 python -m scripts.shenava_sidecar path-to-models
 ```
 
-Allow the `localasr` provider in the applicable meeting and choose the verified model in **Record → Capture sources → Audio refinement** after a successful real speech probe. The corresponding configuration key is `localasr::shenava-rizeh-v1.5-int8`. The service returns audio-window alternatives using bounded, low-energy chunk boundaries and anonymous speaker labels. The default multilingual path remains appropriate for code-switched input. See the [monolingual and code-switch benchmarks](BENCHMARKS.md).
+Allow the `localasr` provider in the applicable meeting and choose the verified model in **Record → Capture sources → Audio refinement** after a successful real speech probe. The corresponding configuration key is `localasr::shenava-rizeh-v1.5-int8`. For a real speech probe, run `python -m meeting_stack.cli probe --model localasr::shenava-rizeh-v1.5-int8 --capability stt --fixture permitted-persian.wav` using the same configuration and state as the running app. The service returns audio-window alternatives using bounded, low-energy chunk boundaries and anonymous speaker labels. The default multilingual path remains appropriate for code-switched input. See the [monolingual and code-switch benchmarks](BENCHMARKS.md).
 
 ### Optional MOSS speaker-attributed refinement
 
 On a computer with sufficient RAM, install the upstream [OpenASR 0.2.4](https://github.com/QuintinShaw/openasr/releases/tag/v0.2.4) runtime and its `moss-transcribe-diarize:q8` pack. Start the upstream loopback service on `127.0.0.1:8014` using `openasr serve --addr 127.0.0.1:8014 --model moss-transcribe-diarize:q8`. Use an isolated OpenASR home without enrolled voice profiles when anonymous labels are required.
 
-Allow the `openasr` provider in the applicable meeting and select the verified model in **Record → Capture sources → Audio refinement** after a real speech probe. Its configuration key is `openasr::moss-transcribe-diarize-q8`. TurnCite retains native anonymous labels and point timestamps as approximate audio-backed alternatives. The model's mixed-channel overlap and Persian accuracy have not cleared the acceptance criteria. See [BENCHMARKS.md](BENCHMARKS.md).
+Allow the `openasr` provider in the applicable meeting and select the verified model in **Record → Capture sources → Audio refinement** after a real speech probe. Its configuration key is `openasr::moss-transcribe-diarize-q8`. To probe it, run `python -m meeting_stack.cli probe --model openasr::moss-transcribe-diarize-q8 --capability stt --fixture permitted-meeting.wav --timeout 90` with the app configuration and state. TurnCite retains native anonymous labels and point timestamps as approximate audio-backed alternatives. The model's mixed-channel overlap and Persian accuracy have not cleared the acceptance criteria. See [BENCHMARKS.md](BENCHMARKS.md).
 
 ### NVIDIA streaming preview on Windows x64
 
