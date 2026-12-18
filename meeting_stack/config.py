@@ -66,9 +66,10 @@ def check_endpoint(name, value):
 class Registry:
     def __init__(self, root: Path = ROOT, keys_file: str | None = None):
         self.root = root
-        self.catalog = read_json(root / 'config/model_catalog.json')
-        self.routes = read_json(root / 'config/routes.json')
-        self.runtime = read_json(root / 'config/runtime.json')
+        self.config_dir = Path(os.getenv('MEETING_CONFIG_DIR', str(root / 'config')))
+        self.catalog = read_json(self.config_dir / 'model_catalog.json')
+        self.routes = read_json(self.config_dir / 'routes.json')
+        self.runtime = read_json(self.config_dir / 'runtime.json')
         self.providers = self.catalog['providers']
         self.models = {x['key']: x for x in self.catalog['models']}
         self.disabled_models = set()
@@ -103,6 +104,10 @@ class Registry:
         for m in self.models.values():
             if m['provider'] not in self.providers:
                 raise PolicyError('unknown_provider')
+            if m['provider'] == 'kit' and (not (m['model'].startswith('kit.') or m['model'] in {
+                    'alias.simple-local', 'alias.medium-local', 'alias.complex-local', 'standard-local'
+                }) or any(name in m['model'].lower() for name in ('claude', 'gemini', 'gpt'))):
+                raise PolicyError('kit_nonlocal_forbidden')
         for task,key in self.routes.items():
             if key not in self.models or self.models[key]['capability'] != 'chat':
                 raise PolicyError('invalid_task_route')
@@ -144,7 +149,7 @@ class Registry:
         if isinstance(explicit, dict):
             return explicit
         # Older qualifications recorded identity in their checked-in receipt.
-        path = self.root / 'evidence/MODEL_QUALIFICATION_20261015.json'
+        path = Path(os.getenv('MEETING_QUALIFICATION_FILE', str(self.root / 'evidence/MODEL_QUALIFICATION_20261015.json')))
         if path.is_file():
             for result in read_json(path).get('results', []):
                 if result.get('model_key') == key:

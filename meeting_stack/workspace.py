@@ -173,7 +173,7 @@ def install_workspace_routes(app, r, store, broker, llm, active_captures, meetin
     @app.get('/api/connections')
     async def connections():
         return {'agents':[{ 'id':name,'installed':bool(shutil.which(name)),
-                           'mode':'connected' if name=='hermes' else 'export_context'} for name in ('hermes','codex','claude')],
+                           'mode':'export_context'} for name in ('hermes','codex','claude')],
                 'collaboration':'local_workspace_and_explicit_exports',
                 'account_authentication':False,'voice_enrollment':False}
 

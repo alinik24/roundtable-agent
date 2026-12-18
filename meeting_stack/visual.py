@@ -40,7 +40,7 @@ async def describe(image, key, rows, question, client, meeting):
     return result['text'][:1800]
 
 
-def install_visual(app, store, registry, client):
+def install_visual(app, store, registry, client, broker=None):
     gates = {}
     lock = asyncio.Lock()
     inference = asyncio.Lock()
@@ -120,4 +120,11 @@ def install_visual(app, store, registry, client):
             gates.pop(key, None)
             raise HTTPException(503, 'Check Windows OCR language and visual requirements')
         allowed()
+        if changed and text.strip() and request.headers.get('x-store-observation') == '1':
+            from .store import has_processing_consent
+            if has_processing_consent(store.meeting(mid)):
+                store.put(mid, 'visual_observation', {'body': text, 'source': 'local_screen_ocr',
+                    'observed_at': time.time(), 'status': 'draft'})
+                if broker is not None:
+                    broker.publish(mid)
         return {'changed': changed, 'read': True, 'text': text}

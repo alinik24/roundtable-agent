@@ -1,0 +1,15 @@
+# TurnCite
+
+> Open-source, local-first meeting transcription and evidence-linked AI assistance for Windows. TurnCite keeps microphone and shared audio separate, stores timestamped transcript revisions in SQLite, and exposes scoped meeting evidence through MCP. Experimental developer preview under the MIT license.
+
+## Start here
+- [README and quick start](https://github.com/alinik24/turncite/blob/main/README.md): install, speech backends, capture, limitations and benchmarks.
+- [Interactive offline evidence demo](https://github.com/alinik24/turncite/blob/main/docs/demo.html): model-free demonstration of transcript citation and ambiguous matches.
+- [Benchmark results](https://github.com/alinik24/turncite/blob/main/BENCHMARKS.md): audio-only WER, evaluation limitations and missing acceptance measurements.
+- [Reproduce speech benchmarks](https://github.com/alinik24/turncite/blob/main/CONTRIBUTING.md#reproduce-the-streaming-comparison): permitted audio, reference timestamps and scoring commands.
+- [MCP tools](https://github.com/alinik24/turncite/blob/main/scripts/meeting_mcp.py): meeting reads, transcript search, shared documents and reviewable proposals.
+- [Security policy](https://github.com/alinik24/turncite/blob/main/SECURITY.md): consent, local data and threat boundaries.
+
+## Recorded results and limits
+- A 28 min 49 s MIT OpenCourseWare English workshop was transcribed without captions during inference. NVIDIA CPU streaming WER was 28.32%; the offline six-pass consensus obtained 19.10%. The reference captions were used for scoring afterward.
+- Live multilingual accuracy, physical hybrid capture, overlap attribution and unattended call attendance have not passed acceptance. Speaker identifiers are anonymous capture-relative labels.

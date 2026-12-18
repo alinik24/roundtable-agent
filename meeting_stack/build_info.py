@@ -34,9 +34,10 @@ def git_metadata(root: Path) -> dict:
 
 
 class StartupBuild:
-    def __init__(self, root: Path, *, code_root: Path | None = None):
+    def __init__(self, root: Path, *, code_root: Path | None = None, config_dir: Path | None = None):
         self.root = root.resolve()
         self.code_root = (code_root or root).resolve()
+        self.config_dir = (config_dir or root / "config").resolve()
         captured = self._read_sources()
         if any(value is None for value in captured.values()):
             raise RuntimeError('build_inputs_unreadable')
@@ -53,9 +54,9 @@ class StartupBuild:
         result = {}
         for directory in DIRECTORIES:
             base = self.code_root if directory == 'meeting_stack' else self.root
-            folder = base / directory
+            folder = self.config_dir if directory == "config" else base / directory
             for path in sorted(folder.rglob('*')):
-                relative = path.relative_to(base)
+                relative = Path(directory) / path.relative_to(folder) if directory == "config" else path.relative_to(base)
                 if ('__pycache__' in relative.parts or path.is_symlink()
                         or path.suffix.lower() not in SUFFIXES or not path.is_file()):
                     continue

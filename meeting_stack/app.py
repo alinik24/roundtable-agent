@@ -50,7 +50,7 @@ class MeetingInput(Input):
         legacy = self.consent_confirmed if self.consent_confirmed is not None else True
         if self.capture_consent_confirmed is None:self.capture_consent_confirmed=legacy
         if self.processing_consent_confirmed is None:self.processing_consent_confirmed=legacy
-        if self.auto_correct_transcript is None:self.auto_correct_transcript=self.processing_consent_confirmed
+        if self.auto_correct_transcript is None:self.auto_correct_transcript=False
         if self.auto_predict is None:self.auto_predict=self.processing_consent_confirmed and self.mode=='predictive'
         return self
 
@@ -135,8 +135,12 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
     store.enable_local_assistance()
     llm=client or ModelClient(r)
     broker=Broker()
+    from .memory_graph import GraphProjector
+    graph=GraphProjector(store,broker)
     queue: asyncio.Queue=asyncio.Queue(maxsize=r.runtime['max_queued_jobs'])
     active_captures: set[str]=set()
+    from .native_session import NativeCapture
+    native_capture=NativeCapture(store,broker,r,active_captures)
 
     async def worker():
         while True:
@@ -168,7 +172,7 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
     async def lifespan(app):
         # Do not repeat possibly billed work automatically after a restart.
         for job in store.objects(kind='job'):
-            if job.get('status') in ('queued','running'):
+            if job.get('status') in ('queued','running','stopping'):
                 store.put(job['meeting_id'],'job',{**job,'status':'interrupted'},job['id'])
         task=asyncio.create_task(worker())
         translation_task=asyncio.create_task(translation_scheduler.run())
@@ -178,11 +182,14 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):await task
         if hasattr(app.state,'shutdown_agents'):await app.state.shutdown_agents()
+        await native_capture.shutdown()
+        await graph.shutdown()
         if client is None:await llm.close()
 
     app=FastAPI(title='TurnCite',version='0.1.0',lifespan=lifespan)
     app.state.store=store;app.state.registry=r
-    runtime_build=StartupBuild(r.root,code_root=Path(__file__).resolve().parents[1])
+    native_capture.install(app)
+    runtime_build=StartupBuild(r.root,code_root=Path(__file__).resolve().parents[1],config_dir=r.config_dir)
     app.state.build=runtime_build
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=['localhost','127.0.0.1','[::1]'])
 
@@ -215,7 +222,7 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
     async def workspace_javascript():return pinned_asset('workspace.js')
 
     from .visual import install_visual
-    install_visual(app, store, r, llm)
+    install_visual(app, store, r, llm, broker)
 
     @app.get('/companion.js')
     async def companion_javascript():return pinned_asset('companion.js')
@@ -280,17 +287,19 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
     @app.post('/api/meetings/{mid}/close')
     async def close_meeting(mid: str):
         m=store.meeting(mid)
-        if any(x in active_captures for x in [c['id'] for c in store.objects(mid,'capture')]):
+        if native_capture.active(mid) or any(x in active_captures for x in [c['id'] for c in store.objects(mid,'capture')]):
             raise PolicyError('stop_audio_and_wait_for_flush_before_closing')
         for item in store.objects(mid,'meeting_item'):
             if item.get('category')=='agenda' and item.get('state')=='active':
                 store.put(mid,'meeting_item',{**item,'state':'paused','started_at':None,
                     'elapsed_seconds':item.get('elapsed_seconds',0)+max(0,time.time()-item['started_at']),
                     'revision':item['revision']+1},item['id'])
-        result=store.put(mid,'meeting',{**m,'closed':True},mid);broker.publish(mid);return result
+        result=store.put(mid,'meeting',{**m,'closed':True},mid)
+        graph.schedule(mid)
+        broker.publish(mid);return result
     @app.delete('/api/meetings/{mid}')
     async def delete_meeting(mid: str):
-        if any(x in active_captures for x in [c['id'] for c in store.objects(mid,'capture')]):
+        if native_capture.active(mid) or any(x in active_captures for x in [c['id'] for c in store.objects(mid,'capture')]):
             raise PolicyError('stop_audio_before_deletion')
         if any(job.get('status') in ('queued','running') for job in store.objects(mid,'job')):
             raise PolicyError('wait_for_meeting_jobs_before_deletion')
@@ -445,8 +454,8 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
         if (body.memory_ids or body.series_goal_ids) and body.command in ('correct','research','recall','translate'):
             raise PolicyError('series_context_not_supported_for_command')
         if body.automatic:
-            if body.command=='correct' and not meeting.get('auto_correct_transcript'):
-                raise PolicyError('automatic_correction_not_enabled')
+            if body.command=='correct':
+                raise PolicyError('automatic_text_correction_retired')
             if body.command=='review' and not (meeting.get('mode')=='predictive' and meeting.get('auto_predict')):
                 raise PolicyError('automatic_prediction_not_enabled')
             if body.command=='translate' and meeting.get('translation_target')!=body.target_language:raise PolicyError('automatic_translation_not_enabled')
@@ -465,7 +474,7 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
                 raise PolicyError('companion_speech_selection_outside_budget')
         if body.command=='recall':return {'matches':store.search(body.text,mid),'scope':'this_meeting_only'}
         if body.command=='verify' and not store.objects(mid,'evidence'):
-            result=store.put(mid,'verification',{'body':'No independent evidence is attached. Transcript text shows what was said, not whether it is true. Add a source in Notes, or ask Hermes with public research enabled.',
+            result=store.put(mid,'verification',{'body':'No independent evidence is attached. Transcript text shows what was said, not whether it is true. Add a source in Notes, or use Research to find source leads.',
                 'claim':body.text,'status':'draft','verdict':'insufficient_evidence','evidence_ids':[],
                 'input_segment_ids':body.segment_ids,'input_segment_revisions':body.segment_revisions,'transcript_layer':body.transcript_layer})
             broker.publish(mid);return result
@@ -640,8 +649,10 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
     from .history import install_history_routes
     install_history_routes(app,store,broker,active_captures)
     install_workspace_routes(app,r,store,broker,llm,active_captures,MeetingInput)
-    from .hermes_bridge import install_hermes_routes
-    install_hermes_routes(app,r,store,broker,llm)
+    from .research import install_research_routes
+    install_research_routes(app,store,broker,graph=graph)
+    from .refinement import install_refinement_routes
+    install_refinement_routes(app,r,store,broker,llm)
     from .followup import install_followup
     install_followup(app,store,broker)
     return app

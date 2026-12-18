@@ -6,6 +6,8 @@ import os
 import platform
 import shutil
 import sys
+import subprocess
+from urllib.parse import urlsplit
 from pathlib import Path
 from .config import Registry, PolicyError
 from .transport import ModelClient, TransportError, record_probe
@@ -78,11 +80,48 @@ async def execute(args):
     finally:await client.close()
     return 1
 
+def run_speech(args):
+    root = Path(__file__).resolve().parents[1]
+    if args.keys_file:
+        os.environ['MEETING_KEYS_FILE'] = args.keys_file
+    if args.backend == 'wlk':
+        shell = shutil.which('powershell') or shutil.which('pwsh')
+        if not shell:
+            raise PolicyError('wlk_windows_launcher_requires_powershell')
+        command = [shell, '-NoProfile', '-File', str(root / 'scripts/Start-MeetingStack.ps1'),
+                   '-Port', str(args.port), '-Model', args.model, '-NoBrowser']
+        return subprocess.call(command, cwd=root)
+    if args.backend in ('nemo', 'local-turns'):
+        module = 'scripts.nemotron' if args.backend == 'nemo' else 'scripts.local_meeting'
+        if not args.models:
+            raise PolicyError('speech_backend_requires_model_directory')
+        return subprocess.call([sys.executable, '-m', module, str(Path(args.models).resolve()),
+                                '--port', str(args.port)], cwd=root)
+    # A bridge may already serve WhisperLiveKit's encoded WebSocket protocol.
+    # It must be reached through a verified loopback endpoint.
+    target = urlsplit(args.asr_url or '')
+    if (target.scheme != 'ws' or target.hostname not in ('127.0.0.1', 'localhost', '::1')
+            or target.username or target.password or target.query or target.fragment):
+        raise PolicyError('bridge_requires_loopback_encoded_asr_url')
+    import uvicorn
+    from .app import create_app
+    registry = Registry(keys_file=args.keys_file)
+    registry.runtime.update(asr_backend='wlk', asr_ws=args.asr_url, port=args.port)
+    uvicorn.run(create_app(registry), host='127.0.0.1', port=args.port, access_log=False)
+    return 0
+
+
 def main():
     p=argparse.ArgumentParser(description='Meeting model inventory and safe capability probes')
     p.add_argument('--keys-file',help='Local env file path; values are never printed or copied')
     sub=p.add_subparsers(dest='command',required=True)
     sub.add_parser('doctor');sub.add_parser('catalog')
+    launch=sub.add_parser('run', help='Start the selected existing speech runtime')
+    launch.add_argument('--backend', choices=['wlk','nemo','local-turns','bridge'], default='wlk')
+    launch.add_argument('--port', type=int, default=8765)
+    launch.add_argument('--models', help='Prepared model folder (nemo or local-turns)')
+    launch.add_argument('--model', default='large-v3-turbo', help='WLK model')
+    launch.add_argument('--asr-url', help='Loopback WebSocket for a running encoded WLK-compatible service')
     d=sub.add_parser('discover');d.add_argument('--provider',default='all',choices=['all','ollama','llamacpp'])
     q=sub.add_parser('probe');selection=q.add_mutually_exclusive_group(required=True)
     selection.add_argument('--recommended',action='store_true')
@@ -93,7 +132,7 @@ def main():
     q.add_argument('--allow-billed',action='store_true');q.add_argument('--recheck-quarantined',action='store_true')
     q.add_argument('--fixture');q.add_argument('--timeout',type=float,default=45)
     args=p.parse_args()
-    try:code=asyncio.run(execute(args))
+    try:code=run_speech(args) if args.command=='run' else asyncio.run(execute(args))
     except PolicyError as e:emit({'error':str(e)});code=1
     except KeyboardInterrupt:code=130
     raise SystemExit(code)

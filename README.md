@@ -1,8 +1,10 @@
 # TurnCite
 
-[Previously Roundtable Agent](https://github.com/alinik24/turncite/commits/main/) · [Report a reproducible issue](https://github.com/alinik24/turncite/issues)
+**The meeting assistant that lets you inspect the evidence behind the answer.**
 
-**Local meeting transcription for Windows with AI notes you can trace back to the conversation.**
+Local-first transcription, speaker diarization, source-linked AI notes and live research for Windows. Every stored transcript segment has a revision so reviewers can trace a draft to the words it used.
+
+A meeting assistant can write a convincing summary while missing the one proposal that mattered. In our 28-minute development recording, the Windows application WebSocket replay produced 35.45% WER and the six-pass offline consensus reached 19.10%. A separate streaming excerpt missed an audience proposal. [Read the benchmark and its limits](BENCHMARKS.md).
 
 Someone proposes an idea. Did anyone agree to it? Ask a recorder, a skeptic and a facilitator to read the same turns. Open a draft and choose **Show in transcript** to inspect the words behind it. If those words change, the panel asks for a fresh review.
 
@@ -12,11 +14,16 @@ Someone proposes an idea. Did anyone agree to it? Ask a recorder, a skeptic and 
 
 Download [demo.html](docs/demo.html) and open it locally. Try a missing quote, a disputed phrase or two identical matches. Paste your own example to test the matching rule. This standalone demo makes no network requests and runs no models.
 
-## What you can do
+## Why meeting evidence matters
+
+Three independent research benchmarks motivate the design. ELITR-Bench measures how recognition noise affects meeting question answering. PoSum-Bench measures positional omissions in conversational summaries. CS-Sum identifies meaning-changing errors when summarizing mixed-language dialogue. TurnCite uses source-separated capture, timestamped transcript revisions and reviewable alternatives so these failures can be located and measured. [ELITR-Bench](https://arxiv.org/abs/2403.20262) · [PoSum-Bench](https://aclanthology.org/2025.emnlp-main.404/) · [CS-Sum](https://aclanthology.org/2025.newsum-main.3/)
+
+## What is TurnCite?
 
 | During a meeting | How it works |
 | --- | --- |
 | Record a room, a browser call or both | Choose microphone and shared audio separately beside **Record**. Chrome or Edge controls which sources offer sound. Use headphones to limit echo. |
+| Search while recording | Enter a topic and request local meeting evidence or public paper and repository metadata. Independent branches publish drafts as they finish. |
 | Follow speakers | Optional CPU speech recognition pairs Qwen3-ASR with Nemotron Sortformer diarization. Speaker labels are anonymous within a capture. Overlap can hide words. |
 | Check a slide or whiteboard | Review a still from a shared window, image or camera. Windows OCR extracts text. A separately enabled vision model can receive the selected frame and up to six recent turns. |
 | Review what was said | Search locally, import WebVTT into an empty meeting, compare original and refined wording, or request three draft readings. The panel omits flagged disputed speech. |
@@ -76,6 +83,47 @@ Restart the workspace. Seven synthetic tasks check structured chat replies. Visi
 
 The public registry starts with loopback endpoints and no model selected. The hosted OpenAI-compatible chat adapter has simulated tests for authorization, redirects, failures and timeouts. No commercial endpoint is enabled or certified here. Check your local server's own network settings.
 
+### Unified speech launcher
+
+The existing speech backends share one entry point. Choose the supported backend explicitly and prepare its models using the corresponding instructions above.
+
+```powershell
+& $py -m meeting_stack.cli run --backend wlk --model base
+& $py -m meeting_stack.cli run --backend nemo --models models/nvidia --port 8766
+& $py -m meeting_stack.cli run --backend local-turns --models models --port 8766
+```
+
+For an already running, encoded WhisperLiveKit-compatible endpoint reached through an authenticated tunnel, use `--backend bridge --asr-url ws://127.0.0.1:8000/asr`. Local operator configuration may be supplied by setting `MEETING_CONFIG_DIR` to an ignored directory containing the model catalog, routes and runtime files. Private keys and recordings remain in ignored or external locations.
+
+## Native Windows audio capture (experimental)
+
+Native capture reuses the same two independent speech connections as the browser. Install [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) in the app environment, start a speech backend, create a consented meeting and copy its meeting ID. With the package installed, the capture-source menu offers native Windows audio for one-click Record and Stop without a browser share picker. The command below is also available for supervised capture and optional refinement.
+
+```powershell
+& $py -m pip install PyAudioWPatch==0.2.12.9
+& $py -m scripts.native_capture --meeting MEETING_ID --port 8766 --consent-confirmed
+```
+
+Press Enter in the capture terminal to stop both input sources and wait for final transcript acknowledgments. Each lane maintains a 60-second in-memory PCM window. System audio can include notifications and other applications. A changed default device or audio overrun interrupts capture; restart after selecting the desired input. Physical WASAPI capture and live multilingual performance still need real-device testing.
+
+Optional audio-backed refinement uses `--refinement-model PROVIDER::MODEL` with a configured, recently probed timestamped speech-to-text API approved for this meeting. Every settled 45-second window is sent for re-recognition while live speech continues. Returned timed alternatives and uniquely aligned draft corrections reference the original capture and transcript revisions; raw audio remains in memory. An unavailable or incompatible refinement endpoint leaves the live recording running. No refinement model is enabled by default.
+
+## How does background research work?
+
+Enter a query in the Copilot question field and choose Research. Local search uses SQLite evidence and owner-approved series memories. With public search enabled, only the typed query goes to the Crossref and GitHub APIs. Each branch writes a draft to meeting activity independently of speech processing. Retrieved titles and repository metadata are discovery leads; factual claims require review of primary sources. The integrated worker replaces the blocked Hermes subprocess; external Hermes, Codex and Claude can still connect through scoped MCP.
+
+## Desktop awareness and temporal memory (optional sidecars)
+
+TurnCite can consume the independent [Freefall MCP server](https://github.com/walidboulanouar/freefall) over authenticated loopback HTTP. Freefall's Windows client is a preview. Start its MCP endpoint at `127.0.0.1:8770`, configure its bearer token through `FREEFALL_MCP_TOKEN`, and run the following command against a consented meeting. The existing Windows OCR and frame-change gate process JPEGs locally. OCR observations can be retrieved by meeting research.
+
+```powershell
+& $py -m scripts.freefall_capture --meeting MEETING_ID --consent-confirmed
+```
+
+Stop with Ctrl+C. A separate explicit `--act` command can forward owner-supplied Freefall command lines through Freefall's own safety gate. Transcript or screen content does not trigger actions. Review Freefall's provider and consent settings independently.
+
+For temporal memory, set `MEETING_GRAPHITI_URL` to a trusted [Graphiti MCP server](https://github.com/getzep/graphiti) on loopback. Configure its model and embedding provider explicitly before enabling it. An optional `MEETING_GRAPHITI_TOKEN` is read only from the environment. Closing a consented recurring meeting queues approved decisions, actions and resolved questions with current source revisions and an event timestamp. Research can retrieve temporal fact leads associated with still-eligible source episodes. SQLite remains the source of truth. Graphiti is a separate data store with its own retention controls; use a private deployment. Queue acknowledgements do not certify graph ingestion. Both sidecars need live integration validation before relying on them.
+
 ## Speech benchmarks
 
 We used the full [MIT OpenCourseWare brainstorming workshop](https://ocw.mit.edu/courses/res-3-003-learn-to-build-your-own-videogame-with-the-unity-game-engine-and-microsoft-kinect-january-iap-2017/resources/collaboration-ideation-and-brainstorming/) as a development recording. Recognition ran **without captions**. The scorer used the publisher's English WebVTT afterward. Lower word error rate (WER) is better.
@@ -123,10 +171,43 @@ To save sensitive text locally, explicitly append `--save-pass work/third.json` 
 
 This scoring example expects a single recording up to 1,800 seconds. The reference is used only by the last command.
 
+## TurnCite, Meetily, Granola, Vexa and Call.md
+
+These tools address different workflows. This comparison describes their documented focus rather than claiming parity or ranking transcription accuracy across incompatible tests.
+
+| Project | Documented focus |
+|---|---|
+| [TurnCite](https://github.com/alinik24/turncite) | Local-first Windows developer preview with revision-linked meeting evidence, independent audio lanes, explicit research and optional MCP sidecars. |
+| [Meetily](https://meetily.ai/open-source) | On-device meeting transcription and AI note-taking. |
+| [Granola](https://www.granola.ai/ai-meeting-assistant) | AI notepad combining user-written notes and captured meeting audio without a joining bot. |
+| [Vexa](https://github.com/Vexa-ai/vexa) | Hosted or self-hosted meeting-bot API with call joining, real-time transcripts and MCP. |
+| [Call.md](https://github.com/video-db/call.md) | Desktop meeting agent workflows with separate audio channels, real-time VideoDB transcription and live assistance. |
+
+## How do Codex, Claude Code and Hermes connect through MCP?
+
+TurnCite exposes a local MCP server that reads a selected meeting and its explicitly shared documents, searches speech and creates reviewable proposals. First enable agent access in the meeting. Use your actual Python interpreter, repository path, private state directory and meeting ID in the host's MCP server configuration.
+
+```json
+{
+  "mcpServers": {
+    "turncite": {
+      "command": "C:/path/to/turncite/.venv/Scripts/python.exe",
+      "args": ["C:/path/to/turncite/scripts/meeting_mcp.py", "--state-dir", "C:/path/to/private/state", "--meeting", "MEETING_ID"]
+    }
+  }
+}
+```
+
+See the [tool implementation](scripts/meeting_mcp.py). Agents use their own configured model and tools. The workspace produces drafts for owner review.
+
+## How does multilingual speaker diarization work?
+
+The optional NVIDIA and Qwen3-ASR/Sortformer routes emit capture-relative, anonymous speaker labels. Their measured English WER and known failure cases are in [BENCHMARKS.md](BENCHMARKS.md). English, German and Persian code-switched acceptance is still open; the NVIDIA route should be avoided for Persian.
+
 ## How the parts fit
 
 Browser MediaRecorder → per-source WebSocket → FFmpeg → [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and Sortformer → timestamped SQLite turns → search, review and scoped MCP access.
 
-[Freefall](https://github.com/walidboulanouar/freefall/tree/4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee) supplies frame change detection, downscaling, JPEG encoding, frame types and image-message formatting. Its [MIT notice](meeting_stack/freefall/LICENSE) accompanies the source. TurnCite handles device selection, evidence and review. Desktop input automation is excluded. Icons come from [Lucide](static/vendor/lucide/LICENSE).
+[Freefall](https://github.com/walidboulanouar/freefall/tree/4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee) supplies frame change detection, downscaling, JPEG encoding, frame types and image-message formatting. Its [MIT notice](meeting_stack/freefall/LICENSE) accompanies the source. TurnCite handles device selection, evidence and review. The optional independent Freefall MCP connector handles explicit desk commands through its own safety gate. Icons come from [Lucide](static/vendor/lucide/LICENSE).
 
-[Contributors](CONTRIBUTING.md) can start with one reproducible missed turn, an overlap fixture or a failing model contract. Keep raw meetings and credentials private.
+[Contributors](CONTRIBUTING.md) can start with one reproducible missed turn, an overlap fixture or a failing model contract. [Open a minimal issue](https://github.com/alinik24/turncite/issues) with a permitted recording or synthetic test case. Star the repository to follow the experiments. Keep raw meetings and credentials private.

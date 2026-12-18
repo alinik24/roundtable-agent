@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use TurnCite or reproduce its benchmarks, please cite this software and identify the tested commit."
+title: TurnCite
+type: software
+authors:
+  - name: TurnCite contributors
+repository-code: "https://github.com/alinik24/turncite"
+url: "https://github.com/alinik24/turncite"
+license: MIT
+abstract: "Local-first meeting transcription and evidence-linked assistance with source-separated capture, timestamped transcript revisions, speaker diarization, and scoped MCP access."
+keywords:
+  - meeting transcription
+  - automatic speech recognition
+  - speaker diarization
+  - provenance
+  - model context protocol

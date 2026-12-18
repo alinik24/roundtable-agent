@@ -72,7 +72,7 @@ class Store:
             consent=meeting.get('consent_confirmed',True)
             processing=meeting.get('processing_consent_confirmed',consent)
             defaults={'capture_consent_confirmed':consent,'processing_consent_confirmed':processing,
-                      'auto_correct_transcript':processing,'auto_predict':processing and meeting.get('mode')=='predictive',
+                      'auto_correct_transcript':False,'auto_predict':processing and meeting.get('mode')=='predictive',
                       'allowed_providers':['ollama','llamacpp']}
             missing={k:v for k,v in defaults.items() if k not in meeting}
             if missing:self.put(meeting['id'],'meeting',{**meeting,**missing},meeting['id'])
@@ -297,7 +297,7 @@ class Store:
         if not words:return []
         folded=[word.casefold() for word in words]
         manual=[]
-        searchable={'note','action','decision','agenda','review','report','verification','evidence','memory_candidate','series_goal','bookmark'}
+        searchable={'note','action','decision','agenda','review','report','verification','evidence','memory_candidate','series_goal','bookmark','visual_observation'}
         for item in self.objects(meeting):
             if item['kind'] not in searchable:continue
             text=' '.join(str(item[key]) for key in ('body','title','quote','source','source_text')
