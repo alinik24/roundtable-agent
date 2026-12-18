@@ -49,6 +49,28 @@ async def repositories(query):
             for item in items if item.get('full_name') and not item.get('private')]
 
 
+def visual_sources(store, mid):
+    current = {row['id']: row['revision'] for row in store.transcript(mid)}
+    sources = []
+    for row in store.objects(mid, 'visual_observation'):
+        refs = row.get('source_revisions', {})
+        if any(current.get(ident) != revision for ident, revision in refs.items()):
+            continue
+        sources.append({'title': 'Recent ' + row.get('capture_source', 'visual') + ' observation',
+                        'text': row['body'][:600], 'kind': 'visual_context', 'record_id': row['id'],
+                        'frame_sha256': row.get('frame_sha256'), 'source_revisions': refs})
+    return sources[-3:]
+
+
+def source_revisions(sources):
+    refs = {}
+    for source in sources:
+        refs.update(source.get('source_revisions', {}))
+        if source.get('segment_id'):
+            refs[source['segment_id']] = source['revision']
+    return refs
+
+
 def local_matches(store, mid, query):
     # FTS's quoted terms are intentionally exact. Include matching approved
     # series memories using the existing source-revision eligibility rules.
@@ -56,11 +78,11 @@ def local_matches(store, mid, query):
     results = []
     for match in store.search(query, mid):
         line = rows.get(match['id'])
-        if line:
+        if line and not line.get('source', {}).get('disputed'):
             results.append({'title': line['speaker_name'], 'text': line['text'][:600],
                             'kind': 'transcript', 'meeting_id': mid,
                             'segment_id': line['id'], 'revision': line['revision']})
-        else:
+        elif not line and match.get('kind') != 'visual_observation' and match.get('status') != 'draft':
             results.append({'title': match.get('kind', 'meeting record'), 'text': match['text'][:600],
                             'kind': 'record', 'record_id': match['id']})
     words = query.casefold().split()[:12]
@@ -69,13 +91,7 @@ def local_matches(store, mid, query):
             results.append({'title': 'Approved series memory', 'text': memory['body'][:600],
                             'kind': 'series_memory', 'record_id': memory['id'],
                             'source_revisions': memory['source_segment_revisions']})
-    known = {item.get('record_id') for item in results}
-    for observation in store.objects(mid, 'visual_observation')[-3:]:
-        if observation['id'] not in known:
-            results.append({'title': 'Recent ' + observation.get('capture_source', 'visual') + ' observation',
-                            'text': observation['body'][:600], 'kind': 'visual_context',
-                            'record_id': observation['id'], 'frame_sha256': observation.get('frame_sha256'),
-                            'source_revisions': observation.get('source_revisions', {})})
+    results.extend(visual_sources(store, mid))
     return results[:24]
 
 
@@ -86,14 +102,11 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
     last_dispatch = {}
 
     def snapshot(mid):
-        rows = store.transcript(mid)[-8:]
+        rows = [row for row in store.transcript(mid) if not row.get('source', {}).get('disputed')][-8:]
         speech = [{'title': row['speaker_name'], 'text': row['text'][:600], 'kind': 'transcript',
                    'meeting_id': mid, 'segment_id': row['id'], 'revision': row['revision']}
                   for row in rows if row.get('text')]
-        frames = [{'title': 'Recent ' + row.get('capture_source', 'visual') + ' observation',
-                   'text': row['body'][:600], 'kind': 'visual_context', 'record_id': row['id'],
-                   'frame_sha256': row.get('frame_sha256'), 'source_revisions': row.get('source_revisions', {})}
-                  for row in store.objects(mid, 'visual_observation')[-3:]]
+        frames = visual_sources(store, mid)
         return speech + frames
 
     def source_key(item):
@@ -152,7 +165,7 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
                 or not all(isinstance(ident, str) and ident in available for ident in selected)):
             raise PolicyError('invalid_research_model_reply')
         sources = [available[ident] for ident in dict.fromkeys(selected)]
-        refs = {item['segment_id']: item['revision'] for item in sources if item.get('segment_id')}
+        refs = source_revisions(sources)
         store.put(mid, 'review', {'body': reply['answer'], 'source': 'background_research',
             'job_id': job['id'], 'status': 'draft', 'model_key': key, 'verdict': 'insufficient_evidence',
             'research_sources': sources, 'public_web': job['public_web'],
@@ -193,8 +206,7 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
                              for source in sources]
                     output.extend(sources)
                     urls = [source['url'] for source in sources if source.get('url')]
-                    citations = {source['segment_id']: source['revision'] for source in sources
-                                 if source.get('segment_id')}
+                    citations = source_revisions(sources)
                     store.put(mid, 'review', {'body': name + '\n' + ('\n'.join(lines) or 'No matching sources.'),
                         'source': 'background_research', 'job_id': job['id'], 'status': 'draft',
                         'public_web': name in ('Papers', 'Repositories'), 'retrieved_urls': urls,

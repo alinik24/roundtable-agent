@@ -115,3 +115,23 @@ def test_automatic_live_context_uses_stable_speech_and_visual_evidence(tmp_path)
         broker.notify(mid); await asyncio.sleep(.08); assert len(store.objects(mid,'job'))==1
         await app.state.shutdown_agents()
     asyncio.run(trial())
+
+
+def test_visual_sources_exclude_stale_transcript_and_unreviewed_drafts(tmp_path):
+    from meeting_stack.research import local_matches, source_revisions, visual_sources
+    store = Store(tmp_path / 'meeting.sqlite3')
+    mid = 'provenance'
+    store.put(mid, 'meeting', {'title': 'Fixture', 'processing_consent_confirmed': True,
+              'capture_consent_confirmed': True, 'started_at': 0}, mid)
+    capture = store.capture(mid)['id']
+    line = {'text': 'latency experiment', 'start': '0:00:00', 'end': '0:00:03'}
+    store.ingest(mid, capture, [line])
+    turn = store.transcript(mid)[0]
+    store.put(mid, 'visual_observation', {'body': 'latency target', 'capture_source': 'screen',
+              'source_revisions': {turn['id']: turn['revision']}, 'status': 'draft'})
+    store.put(mid, 'review', {'body': 'latency invented conclusion', 'status': 'draft'})
+    sources = visual_sources(store, mid)
+    assert len(sources) == 1 and source_revisions(sources) == {turn['id']: turn['revision']}
+    assert not any('invented conclusion' in x['text'] for x in local_matches(store, mid, 'latency'))
+    store.ingest(mid, capture, [{**line, 'text': 'revised latency experiment'}])
+    assert visual_sources(store, mid) == []

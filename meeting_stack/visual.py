@@ -73,7 +73,7 @@ def install_visual(app, store, registry, client, broker=None):
         try:
             async with inference:
                 meeting = authorize_visual(mid, key)
-                rows = store.transcript(mid)[-6:]
+                rows = [row for row in store.transcript(mid) if not row.get('source', {}).get('disputed')][-6:]
                 if sum(len(x['text']) for x in rows)>6000:
                     return
                 refs = {x['id']:x['revision'] for x in rows}
@@ -144,7 +144,7 @@ def install_visual(app, store, registry, client, broker=None):
                 raise HTTPException(429, 'An image is already being analyzed')
             async with inference:
                 meeting = permitted()
-                rows = store.transcript(mid)[-6:]
+                rows = [row for row in store.transcript(mid) if not row.get('source', {}).get('disputed')][-6:]
                 if sum(len(x['text']) for x in rows)>6000:
                     raise HTTPException(413, 'Speech context too long')
                 refs = {x['id']:x['revision'] for x in rows}
