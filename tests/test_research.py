@@ -184,3 +184,47 @@ def test_contextual_steering_sends_only_explicit_public_search_terms(tmp_path):
             assert job['steering_context'][0]['text']=='Discuss our internal project'
         await app.state.shutdown_agents()
     asyncio.run(trial())
+
+
+
+def test_spoken_call_on_and_claim_provenance(tmp_path):
+    async def trial():
+        store = Store(tmp_path/'participant.sqlite3')
+        mid, key = 'participant', 'fixture::review'
+        store.put(mid, 'meeting', {'title':'Fixture', 'processing_consent_confirmed':True,
+                  'capture_consent_confirmed':True, 'started_at':0, 'allowed_providers':['fixture']}, mid)
+        cap = store.capture(mid)['id']
+        store.ingest(mid, cap, [{'text':'The battery lasts two years.', 'start':'0:00:00', 'end':'0:00:03'},
+                                {'text':'TurnCite, wie testen wir das?', 'start':'0:00:04', 'end':'0:00:06'}])
+        record_probe(tmp_path, {'model_key':key,'capability':'chat','at':time.time(),'ok':True})
+        registry = SimpleNamespace(state=tmp_path, runtime={'research_model':key,'automatic_research':True,
+                'research_settle_seconds':.02,'research_auto_interval_seconds':0,'max_context_characters':18000,
+                'live_timeout_seconds':10,'max_output_tokens':100}, authorize=lambda *a, **k:None)
+        class Model:
+            async def chat(self, model, messages, **kwargs):
+                inputs = json.loads(messages[1]['content'])
+                source = next(x for x in inputs['source_leads'] if 'battery' in x.get('text',''))
+                return {'text':json.dumps({'answer':'Laufzeittest mit dokumentierter Last.', 'source_ids':[source['id']],
+                    'claims':[{'source_id':source['id'],'quote':'The battery lasts two years.', 'public_query':'battery lifetime testing'},
+                              {'source_id':source['id'],'quote':'The battery lasts ten years.', 'public_query':'invented'}]})}
+        async def public_search(query):
+            pytest.fail('A spoken request must never authorize external public search')
+        app = FastAPI()
+        broker = SimpleNamespace(publish=lambda _:None)
+        notify = install_research_routes(app,store,broker,registry=registry,model_client=Model(),
+                                         paper_search=public_search,repo_search=public_search)
+        broker.publish = notify
+        notify(mid)
+        async with asyncio.timeout(3):
+            while not any(r.get('addressed_segment_id') for r in store.objects(mid,'review')):
+                await asyncio.sleep(.01)
+        result = next(r for r in store.objects(mid,'review') if r.get('addressed_segment_id'))
+        assert result['body'].startswith('Laufzeittest')
+        assert len(result['claim_candidates']) == 1
+        assert result['claim_candidates'][0]['revision'] == 1
+        assert len(result['input_segment_revisions']) == 2
+        notify(mid)
+        await asyncio.sleep(.1)
+        assert len([j for j in store.objects(mid,'job') if j.get('addressed_segment_id')]) == 1
+        await app.state.shutdown_agents()
+    asyncio.run(trial())

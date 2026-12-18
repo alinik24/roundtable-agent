@@ -23,13 +23,18 @@ Three independent research benchmarks motivate the design. ELITR-Bench measures 
 | During a meeting | How it works |
 | --- | --- |
 | Record a room, a browser call or both | Choose microphone and shared audio separately beside **Record**. Chrome or Edge controls which sources offer sound. Use headphones to limit echo. |
-| Search while recording | Enter a topic for local evidence or public paper and repository metadata. An enabled background researcher follows stable speech and visual observations to draft source-linked questions and ideas. Enter independent public search terms when steering research with meeting-specific context. |
+| Search while recording | An enabled background researcher follows stable speech and visual observations to draft ideas, questions and exact quoted factual-claim candidates. Review suggested public search terms, then search papers with DOI metadata and available abstracts, repositories and local evidence. |
+| Call on TurnCite | Say “TurnCite, what should we test next?” or “TurnCite, wie können wir das überprüfen?” With automatic research enabled and a qualified model, TurnCite prepares a contextual reply using recent speech and visual evidence. Its source IDs and exact transcript revisions are shown for inspection. |
 | Follow speakers | Optional CPU speech recognition pairs Qwen3-ASR with Nemotron Sortformer diarization. Speaker labels are anonymous within a capture. Overlap can hide words. |
 | Check a slide or whiteboard | Follow independent screen and camera streams, or inspect a still image. Changed frames produce source-linked Windows OCR drafts. An enabled vision model can interpret the frame with up to six recent turns. |
 | Review what was said | Search locally, import WebVTT into an empty meeting, compare original and refined wording, or request three draft readings. The panel omits flagged disputed speech. |
 | Connect an agent | Grant meeting access through the local Model Context Protocol (MCP) bridge. Search speech by revision, share selected documents and review proposals. Each accessible folder meeting needs its own grant. |
 
 **Developer preview.** You attend the meeting and choose what to capture. There is no autonomous Teams or Zoom joiner, voice impersonation or independent phone participant. A phone works as an input if Windows exposes it as a camera or microphone. Physical hybrid capture, simultaneous translation and speaker accuracy in real rooms still need validation.
+
+### Meeting participant acceptance
+
+A December 19 public AMI product-design meeting replay exercised both microphone and shared-audio inputs and controlled screen/camera observations. A subsequent real-model test on the captured context responded to English and German call-on turns in 5.64 and 6.69 seconds, proposed a usability experiment, preserved the original price claim and retrieved published paper abstracts through an explicitly approved search. The call-on turns were inserted as transcript text for the participant test. Physical live capture and spoken wake-name accuracy still require an interactive meeting with consenting participants.
 
 ## Run locally
 
