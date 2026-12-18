@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="TurnCite is an open-source local-first meeting assistant for Windows, with source-linked transcription, speaker diarization, live research, and scoped MCP access.">
+  <title>TurnCite — meeting evidence you can inspect</title>
+  <style>
+    body{font:18px/1.65 system-ui,sans-serif;color:#1b2635;margin:0;background:#f8fafc}
+    main{max-width:780px;margin:auto;padding:3rem 1.5rem 5rem}h1{font-size:clamp(2.4rem,8vw,4rem);line-height:1.04;letter-spacing:-.05em;margin:.4rem 0 1.2rem}h2{font-size:1.6rem;line-height:1.2;margin-top:2rem}a{color:#134c79}nav{display:flex;flex-wrap:wrap;gap:1.2rem}img{max-width:100%;height:auto;border:1px solid #d5dfe8;border-radius:10px}code{font-size:.9em}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.6rem;border-bottom:1px solid #d5dfe8}small{color:#495a69}
+  </style>
+</head>
+<body><main>
+  <nav aria-label="Project links"><a href="https://github.com/alinik24/turncite">GitHub</a><a href="demo.html">Offline demo</a><a href="https://github.com/alinik24/turncite/blob/main/BENCHMARKS.md">Benchmarks</a><a href="llms.txt">LLM-readable index</a></nav>
+  <p>MIT-licensed research and developer preview</p>
+  <h1>TurnCite. Meeting evidence you can inspect.</h1>
+  <p>A fluent meeting summary can miss the proposal that mattered. TurnCite connects local-first transcription, separate audio lanes, transcript revisions, live research and reviewable AI drafts. Follow an answer back to the conversation and inspect the words behind it.</p>
+  <a href="demo.html"><img src="preview.png" alt="TurnCite offline demo showing a proposal, a disputed phrase, and source-linked speaker turns"></a>
+  <h2>What is TurnCite?</h2>
+  <p>TurnCite is an experimental open-source meeting assistant for Windows. It can capture mic and shared system audio separately, store timestamped turns in SQLite, suggest audio-backed corrections from an explicitly configured speech endpoint, and retrieve meeting evidence, paper metadata and repository leads while capture continues.</p>
+  <h2>How can I try it?</h2>
+  <p>The <a href="demo.html">offline evidence demo</a> runs without models or raw meeting files. To install the real workspace, follow the <a href="https://github.com/alinik24/turncite#run-locally">quick start</a>. The optional Windows native audio route supports Record and Stop without a browser share picker when dependencies are available.</p>
+  <h2>What did the speech benchmark find?</h2>
+  <table><thead><tr><th>Audio-only test on the 28:49 workshop</th><th>WER</th></tr></thead><tbody><tr><td>Windows application replay, Qwen3-ASR + Nemotron</td><td>35.45%</td></tr><tr><td>NVIDIA Nemotron streaming CLI</td><td>28.32%</td></tr><tr><td>Offline six-pass consensus</td><td>19.10%</td></tr></tbody></table>
+  <p>These are development results on one English recording. Physical hybrid capture, multilingual accuracy, overlap attribution and live latency still require acceptance. See the <a href="https://github.com/alinik24/turncite/blob/main/BENCHMARKS.md">full methodology and limitations</a>.</p>
+  <h2>How do agents connect?</h2>
+  <p>Use the <a href="https://github.com/alinik24/turncite#how-do-codex-claude-code-and-hermes-connect-through-mcp">scoped Model Context Protocol bridge</a> with Codex, Claude, Hermes or another client. The bridge reads an explicitly granted meeting, searches source evidence, and creates drafts for review. Optional Freefall and Graphiti services run independently.</p>
+  <h2>Contribute one reproducible meeting failure</h2>
+  <p>Try a missed turn, an overlapping phrase or an ambiguous citation. <a href="https://github.com/alinik24/turncite/blob/main/CONTRIBUTING.md">Read the contribution guide</a>, open a minimal issue with a permitted fixture, or star TurnCite to follow the experiments.</p>
+  <small>Source and license: <a href="https://github.com/alinik24/turncite">alinik24/turncite</a>. <a href="https://github.com/alinik24/turncite/blob/main/SECURITY.md">Security and privacy</a>.</small>
+</main></body></html>

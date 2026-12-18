@@ -21,7 +21,7 @@ foreach($RequiredPath in @($BridgePython,$AsrPython,$AsrEntry)){
     if(-not (Test-Path -LiteralPath $RequiredPath -PathType Leaf)){throw "Required runtime is missing: $RequiredPath. Consult Bootstrap.ps1 / Setup-ASR.ps1; nothing was installed."}
 }
 if(-not $StateDirectory){
-    $StateDirectory=Join-Path $Root 'state'
+    $StateDirectory=if($env:MEETING_STATE_DIR){$env:MEETING_STATE_DIR}else{Join-Path $Root 'state'}
 }
 $StateDirectory=[IO.Path]::GetFullPath($StateDirectory)
 if((Test-Path -LiteralPath $StateDirectory) -and ((Get-Item -LiteralPath $StateDirectory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Meeting state directory cannot be a link or junction.'}
