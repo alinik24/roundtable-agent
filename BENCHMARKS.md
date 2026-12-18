@@ -31,7 +31,7 @@ These are previously published development measurements, reproduced in [the publ
 | Rolling audio refinement with a qualified timed ASR endpoint | Pending real-model acceptance |
 | AMI overlapping-speaker evaluation | Previous run timed out; no score |
 
-The existing below-15% WER goal remains open. Use the same audio, reference and segmentation protocol across backends. Report failures and timeouts with scores rather than silently omitting examples.
+The existing AMI scorer now also accepts timed Unicode word references and computes multilingual WER/cpWER and zero-collar, overlap-inclusive DER from reference and hypothesis RTTM files. Its synthetic scoring cases pass. The existing below-15% WER goal remains open. Use the same audio, reference and segmentation protocol across backends. Report failures and timeouts with scores rather than silently omitting examples.
 
 ## Reproduce
 

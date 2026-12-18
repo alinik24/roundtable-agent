@@ -23,7 +23,7 @@ async def session(url, token_env):
     if token:
         headers['Authorization'] = 'Bearer ' + token
     async with httpx2.AsyncClient(headers=headers, timeout=15, follow_redirects=False, trust_env=False) as http:
-        async with streamable_http_client(loopback_url(url), http_client=http) as (read, write, _):
+        async with streamable_http_client(loopback_url(url), http_client=http) as (read, write):
             async with ClientSession(read, write) as client:
                 await client.initialize()
                 yield client

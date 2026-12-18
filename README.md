@@ -110,7 +110,7 @@ Optional audio-backed refinement uses `--refinement-model PROVIDER::MODEL` with 
 
 ## How does background research work?
 
-Enter a query in the Copilot question field and choose Research. Local search uses SQLite evidence and owner-approved series memories. With public search enabled, only the typed query goes to the Crossref and GitHub APIs. Each branch writes a draft to meeting activity independently of speech processing. Retrieved titles and repository metadata are discovery leads; factual claims require review of primary sources. The integrated worker replaces the blocked Hermes subprocess; external Hermes, Codex and Claude can still connect through scoped MCP.
+Enter a query in the Copilot question field and choose Research. Local search uses SQLite evidence and owner-approved series memories. With public search enabled, only the typed query goes to the Crossref and GitHub APIs. Each branch writes a draft to meeting activity independently of speech processing. Retrieved titles and repository metadata are discovery leads; factual claims require review of primary sources. An operator may set `research_model` in the local runtime configuration to an approved, review-qualified model with a fresh probe. It synthesizes source leads into an explicitly cited draft and follow-up questions; retrieval continues to work independently when no model is configured. The integrated worker replaces the blocked Hermes subprocess; external Hermes, Codex and Claude can still connect through scoped MCP.
 
 ## Desktop awareness and temporal memory (optional sidecars)
 

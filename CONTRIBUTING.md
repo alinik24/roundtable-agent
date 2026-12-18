@@ -49,3 +49,13 @@ $nv = (Get-ChildItem work/nvidia-runtime -Recurse -Filter nemo-speech.exe | Sele
 ```
 
 Use the [AMI manual annotations](https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip) and the [pinned mixed-headset recording](https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/blob/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/sdm/ES2004a.Mix-Headset.wav). Scoring uses four manual word files, excluding punctuation elements. It lowercases English and splits on non-alphanumerics. WER orders words by start time. cpWER finds the minimum total edit distance over speaker assignments, padding missing groups with empty streams. The optional RTTM comparison uses 10 ms frame centers with simultaneous annotated words as a proxy for overlap. This is not a full diarization error rate. Keep all audio, annotations, RTTM and transcript outputs outside Git.
+
+### Multilingual and speaker-attributed scoring
+
+For a real English/German/Persian conversation with independently annotated word timings, save reference and hypothesis as JSON with `words` entries containing `start` and `end` in seconds, `speaker` and `word`. Use the same audio interval and speaker-label policy for all systems. Unicode scoring retains German and Persian words and standardizes common Arabic/Persian letter variants and Persian half-space forms. English historical measurements retain their original normalization.
+
+```powershell
+& $py -m scripts.score_ami work/reference.json work/hypothesis.json --reference-json --multilingual --reference-rttm work/reference.rttm --rttm work/hypothesis.rttm
+```
+
+With full reference and hypothesis RTTM speaker intervals, the scorer additionally computes 10 ms frame-center DER with zero collar, including overlap and false alarms during silence. Record this policy with the report. Do not equate annotation-word overlap with true diarization error.

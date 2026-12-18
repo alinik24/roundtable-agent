@@ -1,4 +1,7 @@
 import asyncio
+import json
+import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -6,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 
 from meeting_stack.research import install_research_routes
 from meeting_stack.store import Store
+from meeting_stack.transport import record_probe
 
 
 def test_research_branches_and_new_nudges_complete_independently(tmp_path):
@@ -53,5 +57,37 @@ def test_research_branches_and_new_nudges_complete_independently(tmp_path):
             assert len([x for x in store.objects(mid, 'review') if x['job_id'] == first['id']]) == 3
             assert original['input_segment_revisions'] != {x['id']: x['revision'] for x in store.transcript(mid)}
             assert all(x['verdict'] == 'insufficient_evidence' for x in store.objects(mid, 'review'))
+        await app.state.shutdown_agents()
+    asyncio.run(trial())
+
+
+def test_optional_model_synthesis_retains_only_retrieved_citations(tmp_path):
+    async def trial():
+        store = Store(tmp_path / 'meeting.sqlite3')
+        mid = 'test-meeting'
+        store.put(mid, 'meeting', {'title': 'Test', 'processing_consent_confirmed': True,
+                   'capture_consent_confirmed': True, 'started_at': 0, 'allowed_providers': ['fixture']}, mid)
+        cap = store.capture(mid)['id']
+        store.ingest(mid, cap, [{'text': 'speech models', 'start': '0:00:00', 'end': '0:00:03'}])
+        key = 'fixture::review'
+        record_probe(tmp_path, {'model_key': key, 'capability': 'chat', 'at': time.time(), 'ok': True})
+        registry = SimpleNamespace(state=tmp_path, runtime={'research_model': key, 'max_context_characters': 18000,
+                   'live_timeout_seconds': 10, 'max_output_tokens': 100}, authorize=lambda *a, **k: None)
+        class Model:
+            async def chat(self, model, messages, **kwargs):
+                assert kwargs['allowed_providers'] == ['fixture']
+                assert json.loads(messages[1]['content'])['source_leads'][0]['text'] == 'speech models'
+                return {'text': json.dumps({'answer': 'A follow-up question', 'source_ids': ['1']})}
+        app = FastAPI()
+        install_research_routes(app, store, SimpleNamespace(publish=lambda mid: None), registry=registry, model_client=Model())
+        async with AsyncClient(transport=ASGITransport(app=app), base_url='http://127.0.0.1') as client:
+            job = (await client.post(f'/api/meetings/{mid}/agents/research', json={'request': 'speech models'})).json()
+            async with asyncio.timeout(3):
+                while store.get(job['id'], 'job')['status'] != 'completed':
+                    await asyncio.sleep(.01)
+            result = next(item for item in store.objects(mid, 'review') if item.get('model_key') == key)
+            assert result['body'] == 'A follow-up question'
+            assert result['input_segment_revisions'] == {store.transcript(mid)[0]['id']: 1}
+            assert result['verdict'] == 'insufficient_evidence'
         await app.state.shutdown_agents()
     asyncio.run(trial())
