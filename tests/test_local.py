@@ -34,10 +34,11 @@ def test_local_qualification(tmp_path,monkeypatch,rotate):
     'http://127.0.0.1:8080/v1?token=sample','http://127.0.0.1:8080#fragment',
     'http://127.0.0.1:0','http://127.0.0.1:invalid','http://localhost:8000',
 ])
-def test_local_endpoints_stay_on_loopback(bad):
+@pytest.mark.parametrize('provider', ['ollama', 'localasr'])
+def test_local_endpoints_stay_on_loopback(bad, provider):
     from meeting_stack.config import check_endpoint, PolicyError
     with pytest.raises(PolicyError):
-        check_endpoint('ollama',bad)
+        check_endpoint(provider,bad)
 
 
 def test_hosted_contract_requires_https():
@@ -59,3 +60,12 @@ def test_browser_isolation(tmp_path, monkeypatch):
         assert response.headers['x-frame-options']=='DENY'
         assert response.headers['referrer-policy']=='no-referrer'
         assert "frame-ancestors 'none'" in response.headers['content-security-policy']
+
+
+def test_persian_refinement_requires_explicit_provider_consent():
+    from meeting_stack.config import Registry, PolicyError
+    registry = Registry()
+    key = 'localasr::shenava-rizeh-v1.5-int8'
+    with pytest.raises(PolicyError, match='provider_not_approved_for_meeting'):
+        registry.authorize(key, 'stt', allowed_providers=['ollama'])
+    assert registry.authorize(key, 'stt', allowed_providers=['localasr'])['model']=='shenava-rizeh-v1.5-int8'

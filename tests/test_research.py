@@ -77,7 +77,7 @@ def test_optional_model_synthesis_retains_only_retrieved_citations(tmp_path):
             async def chat(self, model, messages, **kwargs):
                 assert kwargs['allowed_providers'] == ['fixture']
                 assert json.loads(messages[1]['content'])['source_leads'][0]['text'] == 'speech models'
-                return {'text': json.dumps({'answer': 'A follow-up question', 'source_ids': ['1']})}
+                return {'text': '```json\n' + json.dumps({'answer': 'A follow-up question', 'source_ids': [1]}) + '\n```'}
         app = FastAPI()
         install_research_routes(app, store, SimpleNamespace(publish=lambda mid: None), registry=registry, model_client=Model())
         async with AsyncClient(transport=ASGITransport(app=app), base_url='http://127.0.0.1') as client:
@@ -135,3 +135,52 @@ def test_visual_sources_exclude_stale_transcript_and_unreviewed_drafts(tmp_path)
     assert not any('invented conclusion' in x['text'] for x in local_matches(store, mid, 'latency'))
     store.ingest(mid, capture, [{**line, 'text': 'revised latency experiment'}])
     assert visual_sources(store, mid) == []
+
+
+def test_automatic_research_reconsiders_speech_revised_during_settle(tmp_path):
+    async def trial():
+        store = Store(tmp_path/'meeting.sqlite3')
+        mid = 'settle'
+        store.put(mid, 'meeting', {'title':'Fixture', 'processing_consent_confirmed':True,
+            'capture_consent_confirmed':True, 'started_at':0}, mid)
+        cap = store.capture(mid)['id']
+        line = {'text':'Unstable phrase', 'start':'0:00:00', 'end':'0:00:03'}
+        store.ingest(mid,cap,[line])
+        registry=SimpleNamespace(state=tmp_path,runtime={'automatic_research':True,
+                                    'research_settle_seconds':.04,'research_auto_interval_seconds':0})
+        app=FastAPI()
+        class Broker:
+            def publish(self,mid): self.notify(mid)
+        broker=Broker(); broker.notify=install_research_routes(app,store,broker,registry=registry)
+        broker.notify(mid)
+        await asyncio.sleep(.01)
+        store.ingest(mid,cap,[{**line,'text':'Settled phrase'}]); broker.notify(mid)
+        async with asyncio.timeout(3):
+            while not any(j['status']=='completed' for j in store.objects(mid,'job')):
+                await asyncio.sleep(.01)
+        job=next(j for j in store.objects(mid,'job') if j['status']=='completed')
+        assert job['live_context'][0]['text']=='Settled phrase'
+        assert job['live_context'][0]['revision']==2
+        await app.state.shutdown_agents()
+    asyncio.run(trial())
+
+
+def test_contextual_steering_sends_only_explicit_public_search_terms(tmp_path):
+    async def trial():
+        store=Store(tmp_path/'meeting.sqlite3'); mid='public-steering'
+        store.put(mid,'meeting',{'title':'Fixture','processing_consent_confirmed':True,
+              'capture_consent_confirmed':True,'started_at':0},mid)
+        cap=store.capture(mid)['id']; store.ingest(mid,cap,[{'text':'Discuss our internal project','start':'0:00:00','end':'0:00:03'}])
+        requests=[]
+        async def search(query):
+            requests.append(query)
+            return []
+        app=FastAPI(); install_research_routes(app,store,SimpleNamespace(publish=lambda _:None),paper_search=search,repo_search=search)
+        async with AsyncClient(transport=ASGITransport(app=app),base_url='http://127.0.0.1') as client:
+            job=(await client.post(f'/api/meetings/{mid}/agents/research',json={'request':'Connect the internal project to literature','public_web':True,'public_query':'speech recognition'})).json()
+            async with asyncio.timeout(3):
+                while store.get(job['id'],'job')['status']!='completed':await asyncio.sleep(.01)
+            assert requests==['speech recognition','speech recognition']
+            assert job['steering_context'][0]['text']=='Discuss our internal project'
+        await app.state.shutdown_agents()
+    asyncio.run(trial())

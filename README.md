@@ -23,7 +23,7 @@ Three independent research benchmarks motivate the design. ELITR-Bench measures 
 | During a meeting | How it works |
 | --- | --- |
 | Record a room, a browser call or both | Choose microphone and shared audio separately beside **Record**. Chrome or Edge controls which sources offer sound. Use headphones to limit echo. |
-| Search while recording | Enter a topic for local evidence or public paper and repository metadata. An enabled background researcher follows stable speech and visual observations to draft source-linked questions and ideas. |
+| Search while recording | Enter a topic for local evidence or public paper and repository metadata. An enabled background researcher follows stable speech and visual observations to draft source-linked questions and ideas. Enter independent public search terms when steering research with meeting-specific context. |
 | Follow speakers | Optional CPU speech recognition pairs Qwen3-ASR with Nemotron Sortformer diarization. Speaker labels are anonymous within a capture. Overlap can hide words. |
 | Check a slide or whiteboard | Follow independent screen and camera streams, or inspect a still image. Changed frames produce source-linked Windows OCR drafts. An enabled vision model can interpret the frame with up to six recent turns. |
 | Review what was said | Search locally, import WebVTT into an empty meeting, compare original and refined wording, or request three draft readings. The panel omits flagged disputed speech. |
@@ -57,6 +57,16 @@ Review the [Qwen3-ASR export](https://huggingface.co/mccma/sherpa-onnx-qwen3-asr
 Open [the speech workspace](http://127.0.0.1:8766). Confirm participant agreement, choose sources, record a short exchange and stop. Check the last words before closing. This experimental path processes eight-second windows plus context and inference time. It can miss short turns or repeat words at boundaries.
 
 For the separate [WhisperLiveKit](https://github.com/QuentinFuxa/WhisperLiveKit) path, run `.\scripts\Setup-ASR.ps1` then `.\scripts\Start-MeetingStack.ps1 -Model base`. This uses a separate environment and downloads model weights. On an NVIDIA Windows system, `Setup-ASR.ps1 -Gpu` installs the isolated CUDA 12 and cuDNN 9 inference libraries. Automatic device selection checks those libraries before enabling GPU inference. Splitting microphone and shared sound alone does not identify speakers.
+
+### Optional Persian refinement
+
+For predominantly Persian recordings, the independently tested compact [Shenava Rizeh v1.5 ONNX](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5-sherpa-onnx) model can run as a separate loopback speech process. Download its `encoder.int8.onnx`, `decoder.int8.onnx`, `joiner.int8.onnx` and `tokens.txt` from the linked model repository into a local directory. Review the upstream GPL license before obtaining the assets. The launcher checks the tested file hashes. Use a separate Python environment with `sherpa-onnx==2.0.4`, `numpy`, `fastapi`, `uvicorn` and `python-multipart` installed.
+
+```powershell
+python -m scripts.shenava_sidecar path-to-models
+```
+
+Allow the `localasr` provider in the applicable meeting and use `localasr::shenava-rizeh-v1.5-int8` as the explicitly selected native refinement model after a successful real speech probe. The service returns audio-window alternatives using bounded, low-energy chunk boundaries and anonymous speaker labels. The default multilingual path remains appropriate for code-switched input. See the [monolingual and code-switch benchmarks](BENCHMARKS.md).
 
 ### NVIDIA streaming preview on Windows x64
 

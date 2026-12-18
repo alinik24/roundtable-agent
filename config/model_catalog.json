@@ -16,8 +16,26 @@
       "billed": false,
       "data_location": "this device",
       "concurrency": 1
+    },
+    "localasr": {
+      "base_url": "http://127.0.0.1:8013/v1",
+      "key_env": null,
+      "hermes_slug": null,
+      "billed": false,
+      "data_location": "this device",
+      "concurrency": 1
     }
   },
-  "models": [],
+  "models": [
+    {
+      "key": "localasr::shenava-rizeh-v1.5-int8",
+      "provider": "localasr",
+      "model": "shenava-rizeh-v1.5-int8",
+      "capability": "stt",
+      "status": "reported_working",
+      "bucket": "default",
+      "notes": "Opt-in Persian monolingual audio-window refinement. No speaker identification; code-switch acceptance remains open."
+    }
+  ],
   "unresolved_identities": []
 }
