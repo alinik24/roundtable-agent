@@ -130,6 +130,7 @@ async def run_lane(lane, meeting, port, stop, refinement_model=None):
         encoder = None
         stream = None
         refinement = None
+        last_refined_end = 0
         try:
             async with asyncio.timeout(30):
                 while not configured.is_set():
@@ -151,7 +152,7 @@ async def run_lane(lane, meeting, port, stop, refinement_model=None):
                     await socket.send(chunk)
 
             async def feed():
-                nonlocal stream, refinement
+                nonlocal stream, refinement, last_refined_end
                 stream = lane.stream()
                 stream.start_stream()
                 window = 45 * RATE * 2
@@ -180,6 +181,7 @@ async def run_lane(lane, meeting, port, stop, refinement_model=None):
                                 if len(pcm) == window:
                                     refinement = asyncio.create_task(request_refinement(
                                         lane, meeting, port, capture['id'], refinement_model, next_start, pcm))
+                                    last_refined_end = next_start + window
                             else:
                                 print(f'{lane.source}: refinement still running; skipped one window', flush=True)
                             next_start += window
@@ -217,6 +219,21 @@ async def run_lane(lane, meeting, port, stop, refinement_model=None):
                 print(f'{lane.source}: final transcript flushed', flush=True)
                 if refinement is not None:
                     await refinement
+                # The last 30–60 seconds may never reach the live window plus
+                # settle delay. Refine them after the primary transcript flush.
+                # At least ten seconds must be new to avoid duplicate reviews.
+                if (refinement_model and 'id' in capture and lane.pcm_bytes >= 30 * RATE * 2
+                        and lane.pcm_bytes - last_refined_end >= 10 * RATE * 2):
+                    snapshot = lane.ring.snapshot()
+                    oldest = lane.pcm_bytes - len(snapshot)
+                    end = lane.pcm_bytes - lane.pcm_bytes % 32
+                    start = max(last_refined_end, oldest)
+                    start += (-start) % 32
+                    if end - start < 30 * RATE * 2:
+                        start = end - 30 * RATE * 2
+                    if start >= oldest:
+                        await request_refinement(lane, meeting, port, capture['id'], refinement_model,
+                                                 start, snapshot[start-oldest:end-oldest])
                 return True
             finally:
                 for task in (feeder, sender):

@@ -59,3 +59,8 @@ For a real English/German/Persian conversation with independently annotated word
 ```
 
 With full reference and hypothesis RTTM speaker intervals, the scorer additionally computes 10 ms frame-center DER with zero collar, including overlap and false alarms during silence. Record this policy with the report. Do not equate annotation-word overlap with true diarization error.
+
+
+### Controlled hybrid replay
+
+Start the local speech service, configure recently qualified refinement, vision and research routes, then run `python -m scripts.replay_hybrid --microphone public-mic.wav --system public-system.wav --screen first-slide.jpg --screen revised-slide.jpg --camera board.jpg --camera revised-board.jpg --output work/hybrid-report.json --public-fixtures-confirmed`. Use 30–60 second 16 kHz mono PCM16 public or explicitly permitted recordings, and controlled JPEGs. The replay injects audio at the native capture cadence without opening devices. It retains an isolated state and a report containing transcript, per-lane flush, audio provenance, visual observations and research drafts. The gate exits unsuccessfully if the required branches are incomplete. Physical device acceptance requires a separately consented live meeting.

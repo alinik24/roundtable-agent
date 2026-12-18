@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .config import PolicyError
 from .store import has_processing_consent
-from .transport import recent_probe
+from .transport import TransportError, recent_probe
 
 
 class ResearchRequest(BaseModel):
@@ -179,7 +179,16 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
         try:
             permitted(mid)
             update(job, status='running')
-            branches['Meeting evidence'] = asyncio.create_task(asyncio.to_thread(local_matches, store, mid, query))
+            def meeting_evidence():
+                matches = local_matches(store, mid, query)
+                if job.get('automatic'):
+                    return matches
+                # A natural-language steering question rarely matches a complete
+                # FTS phrase. Preserve recent source-linked context as well.
+                known = {source_key(item) for item in matches}
+                return matches + [item for item in job.get('steering_context', [])
+                                  if source_key(item) not in known]
+            branches['Meeting evidence'] = asyncio.create_task(asyncio.to_thread(meeting_evidence))
             if job.get('live_context'):
                 async def context(): return job['live_context']
                 branches['Live speech and visual context'] = asyncio.create_task(context())
@@ -215,12 +224,27 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
                         'verdict': 'insufficient_evidence'})
                     broker.publish(mid)
             all_branches_failed = len(failed) == len(branches)
-            try:
-                await synthesize(job, output)
-            except Exception:
-                failed.append('Model synthesis')
+            synthesis_error = None
+            for attempt in range(2):
+                try:
+                    await synthesize(job, output)
+                    break
+                except TransportError as exc:
+                    synthesis_error = exc.code
+                    delay = exc.retry_after or 2
+                    if attempt == 0 and delay <= 60 and (exc.http_status == 429 or exc.code in ('timeout', 'transport_error', 'empty_completion_reasoning_budget')):
+                        await asyncio.sleep(delay)
+                        permitted(mid)
+                        continue
+                    failed.append('Model synthesis')
+                    break
+                except (ValueError, KeyError, TypeError, PolicyError) as exc:
+                    synthesis_error = str(exc) if isinstance(exc, PolicyError) else 'invalid_research_model_reply'
+                    failed.append('Model synthesis')
+                    break
             update(job, status='blocked' if all_branches_failed else 'completed',
-                   failed_branches=failed, error='research_partial_failure' if failed else None)
+                   failed_branches=failed, error='research_partial_failure' if failed else None,
+                   synthesis_error=synthesis_error if 'Model synthesis' in failed else None)
         except asyncio.CancelledError:
             update(job, status='cancelled')
             raise
@@ -292,7 +316,7 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
         if body.public_web and len(query) > 250:
             raise PolicyError('public_research_query_too_long')
         key = registry.runtime.get('research_model') if registry is not None else None
-        return submit(mid, query, body.public_web, key)
+        return submit(mid, query, body.public_web, key, steering_context=snapshot(mid))
 
     @app.post('/api/meetings/{mid}/agents/{job_id}/cancel')
     async def cancel(mid: str, job_id: str):
