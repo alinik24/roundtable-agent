@@ -50,28 +50,39 @@
       const data = await result.json();
       if (frozen !== item) return;
       if (!result.ok) throw Error(data.detail || data.error || 'Analysis unavailable.');
-      $('visionAnswer').textContent = data.text;
+      $('visionAnswer').textContent = data.text + (data.stale_segment_ids?.length ? ' · Based on the captured transcript revisions; newer speech arrived.' : '');
     } catch (e) { if (frozen === item) $('visionAnswer').textContent = e.message; }
     finally { if (frozen === item) $('visionAsk').disabled = false; }
   };
-  let session = 0, stream = null, timer = null;
+  let session = 0, stream = null, timer = null, cameraTimer = null, cameraReadToken = 0, cameraReading = false;
   const screenView = $('screenView');
-  function clearVisual() {
+  function stopCameraReading() {
+    cameraReadToken++; cameraReading = false;
+    if (cameraTimer !== null) clearTimeout(cameraTimer);
+    cameraTimer = null;
+    $('readCamera').textContent = 'Read camera continuously';
+  }
+  function stopScreenReading() {
     session++;
-    latest = null;
-    detachFrame();
     if (timer !== null) clearTimeout(timer);
+    timer = null;
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
     screenView.srcObject = null;
     screenView.hidden = true;
     $('readScreen').textContent = 'Share a window';
+  }
+  function clearVisual() {
+    stopScreenReading(); stopCameraReading();
+    latest = null;
+    detachFrame();
     $('readImage').value = $('visualQuote').value = $('visualText').value = '';
     $('visualStatus').textContent = 'Visual capture off. Frames stay on this computer.';
   }
 
   async function sample(view, source, token, repeat = false) {
-    if (token !== session) return;
+    const active = () => source === 'camera' ? cameraReading && token === cameraReadToken : token === session;
+    if (!active()) return;
     try {
       const width = view.videoWidth || view.width, height = view.videoHeight || view.height;
       if (width && height) {
@@ -81,46 +92,52 @@
         canvas.height = Math.max(1, Math.round(height * scale));
         canvas.getContext('2d').drawImage(view, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
-        if (token !== session) return;
+        if (!active()) return;
         latest = {blob,source};
         const response = await fetch('/api/meetings/' + mid + '/visual/' + source, {
-          method: 'POST', headers: {'Content-Type': 'image/jpeg', 'X-View-Id': String(token)}, body: blob,
+          method: 'POST', headers: {'Content-Type': 'image/jpeg', 'X-View-Id': String(token), 'X-Store-Observation': '1'}, body: blob,
         });
         const result = await response.json();
-        if (token !== session) return;
-        if (!response.ok) { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; screenView.hidden = true; $('readScreen').textContent = 'Share a window'; } $('visualStatus').textContent = result.detail || 'Text reading unavailable.'; return; }
-        if (result.read) $('visualText').value = result.text;
-        $('visualStatus').textContent = source + ' · ' + ($('visualText').value ? 'Review detected text.' : 'No text detected.');
+        if (!active()) return;
+        if (!response.ok && response.status !== 429) { if (source === 'camera') stopCameraReading(); else if (source === 'screen') stopScreenReading(); $('visualStatus').textContent = result.detail || 'Text reading unavailable.'; return; }
+        if (response.ok && result.read) $('visualText').value = result.text;
+        if (response.ok) $('visualStatus').textContent = source + ' · ' + ($('visualText').value ? 'Review detected text.' : 'No text detected.');
       }
-      if (repeat && token === session) timer = setTimeout(() => sample(view, source, token, true), 3000);
+      if (repeat && active()) {
+        const next = setTimeout(() => sample(view, source, token, true), 3000);
+        if (source === 'camera') cameraTimer = next; else timer = next;
+      }
     } catch (error) {
-      if (token === session) { clearVisual(); $('visualStatus').textContent = error.message; }
+      if (active()) { if (source === 'camera') stopCameraReading(); else if (source === 'screen') stopScreenReading(); $('visualStatus').textContent = error.message; }
     }
   }
 
   $('readScreen').onclick = async () => {
     const stopping = Boolean(stream);
-    clearVisual();
+    stopScreenReading();
     if (stopping) return;
     const token = session;
     try {
       const capture = await navigator.mediaDevices.getDisplayMedia({video: true, audio: false});
       if (token !== session) return capture.getTracks().forEach(t => t.stop());
       stream = capture;
-      stream.getVideoTracks()[0].onended = () => { if (session === token) clearVisual(); };
+      stream.getVideoTracks()[0].onended = () => { if (session === token) stopScreenReading(); };
       screenView.srcObject = stream;
       screenView.hidden = false;
       $('readScreen').textContent = 'Stop sharing';
       await screenView.play();
       await sample(screenView, 'screen', token, true);
     } catch (error) {
-      if (token === session) { clearVisual(); $('visualStatus').textContent = error.message; }
+      if (token === session) { stopScreenReading(); $('visualStatus').textContent = error.message; }
     }
   };
   $('readCamera').onclick = () => {
-    clearVisual();
+    if (cameraReading) {
+      stopCameraReading(); return;
+    }
     if (!camera || !preview.videoWidth) return $('visualStatus').textContent = 'Start the camera preview first.';
-    return sample(preview, 'camera', session);
+    cameraReading = true; $('readCamera').textContent = 'Stop camera reading';
+    return sample(preview, 'camera', ++cameraReadToken, true);
   };
   $('readImage').onchange = async event => {
     const file = event.target.files[0];

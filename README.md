@@ -4,7 +4,7 @@
 
 Local-first transcription, speaker diarization, source-linked AI notes and live research for Windows. Every stored transcript segment has a revision so reviewers can trace a draft to the words it used.
 
-A meeting assistant can write a convincing summary while missing the one proposal that mattered. In our 28-minute development recording, the Windows application WebSocket replay produced 35.45% WER and the six-pass offline consensus reached 19.10%. A separate streaming excerpt missed an audience proposal. [Read the benchmark and its limits](BENCHMARKS.md).
+A meeting assistant can write a convincing summary while missing the one proposal that mattered. In our 28-minute development recording, the Windows application WebSocket replay produced 35.45% WER and the six-pass offline consensus reached 19.10%. A separate streaming excerpt missed an audience proposal. [Read the benchmark and its limits](BENCHMARKS.md). On two real AMI excerpts, a newer diarizing model reached 11.68% and 11.82% speaker-attributed WER, while ordinary WER and missed overlap remained above the acceptance threshold.
 
 Someone proposes an idea. Did anyone agree to it? Ask a recorder, a skeptic and a facilitator to read the same turns. Open a draft and choose **Show in transcript** to inspect the words behind it. If those words change, the panel asks for a fresh review.
 
@@ -23,9 +23,9 @@ Three independent research benchmarks motivate the design. ELITR-Bench measures 
 | During a meeting | How it works |
 | --- | --- |
 | Record a room, a browser call or both | Choose microphone and shared audio separately beside **Record**. Chrome or Edge controls which sources offer sound. Use headphones to limit echo. |
-| Search while recording | Enter a topic and request local meeting evidence or public paper and repository metadata. Independent branches publish drafts as they finish. |
+| Search while recording | Enter a topic for local evidence or public paper and repository metadata. An enabled background researcher follows stable speech and visual observations to draft source-linked questions and ideas. |
 | Follow speakers | Optional CPU speech recognition pairs Qwen3-ASR with Nemotron Sortformer diarization. Speaker labels are anonymous within a capture. Overlap can hide words. |
-| Check a slide or whiteboard | Review a still from a shared window, image or camera. Windows OCR extracts text. A separately enabled vision model can receive the selected frame and up to six recent turns. |
+| Check a slide or whiteboard | Follow independent screen and camera streams, or inspect a still image. Changed frames produce source-linked Windows OCR drafts. An enabled vision model can interpret the frame with up to six recent turns. |
 | Review what was said | Search locally, import WebVTT into an empty meeting, compare original and refined wording, or request three draft readings. The panel omits flagged disputed speech. |
 | Connect an agent | Grant meeting access through the local Model Context Protocol (MCP) bridge. Search speech by revision, share selected documents and review proposals. Each accessible folder meeting needs its own grant. |
 

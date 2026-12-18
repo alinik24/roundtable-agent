@@ -34,10 +34,10 @@
   <video id="companionVideo" autoplay muted playsinline hidden aria-label="Local camera preview"></video>
   <p id="companionCameraStatus" class="hint" role="status">Camera preview stays in this browser.</p>
   <details id="visualTools"><summary>Visual context</summary>
-  <div class="row"><button id="readScreen" type="button">Share a window</button><button id="readCamera" type="button">Read camera</button></div>
+  <div class="row"><button id="readScreen" type="button">Share a window</button><button id="readCamera" type="button">Read camera continuously</button></div>
   <input id="readImage" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Read a picture">
   <video id="screenView" muted playsinline hidden style="max-width:100%"></video>
-  <p class="hint" id="visualStatus" role="status">Windows reads visible text locally. Review it before including it in a draft.</p>
+  <p class="hint" id="visualStatus" role="status">Windows reads changed frames locally. With processing consent, observed text joins meeting context as reviewable evidence.</p>
   <button type="button" id="freezeFrame">Review frame</button>
   <img hidden id="visionStill" style="max-width:100%" alt="Frame selected for analysis">
   <button type="button" id="visionAsk" disabled>Analyze with recent speech</button>

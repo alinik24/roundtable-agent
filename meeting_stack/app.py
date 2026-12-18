@@ -182,6 +182,7 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):await task
         if hasattr(app.state,'shutdown_agents'):await app.state.shutdown_agents()
+        if hasattr(app.state,'shutdown_visual'):await app.state.shutdown_visual()
         await native_capture.shutdown()
         await graph.shutdown()
         if client is None:await llm.close()
@@ -650,7 +651,11 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
     install_history_routes(app,store,broker,active_captures)
     install_workspace_routes(app,r,store,broker,llm,active_captures,MeetingInput)
     from .research import install_research_routes
-    install_research_routes(app,store,broker,graph=graph,registry=r,model_client=llm)
+    research_notify=install_research_routes(app,store,broker,graph=graph,registry=r,model_client=llm)
+    def notify_context(mid):
+        translation_scheduler.notify(mid)
+        research_notify(mid)
+    broker.on_change=notify_context
     from .refinement import install_refinement_routes
     install_refinement_routes(app,r,store,broker,llm)
     from .followup import install_followup

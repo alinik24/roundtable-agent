@@ -91,3 +91,27 @@ def test_optional_model_synthesis_retains_only_retrieved_citations(tmp_path):
             assert result['verdict'] == 'insufficient_evidence'
         await app.state.shutdown_agents()
     asyncio.run(trial())
+
+
+def test_automatic_live_context_uses_stable_speech_and_visual_evidence(tmp_path):
+    async def trial():
+        store=Store(tmp_path/'meeting.sqlite3'); mid='meeting'
+        store.put(mid,'meeting',{'title':'Fixture','processing_consent_confirmed':True,
+          'capture_consent_confirmed':True,'started_at':0,'allowed_providers':['fixture']},mid)
+        cap=store.capture(mid)['id']; store.ingest(mid,cap,[{'text':'Discuss the architecture','start':'0:00:00','end':'0:00:03'}])
+        frame=store.put(mid,'visual_observation',{'body':'Slide architecture diagram','capture_source':'screen','frame_sha256':'test','status':'draft'})
+        registry=SimpleNamespace(state=tmp_path,runtime={'automatic_research':True,'research_settle_seconds':.02,'research_auto_interval_seconds':0})
+        app=FastAPI()
+        class Broker:
+            def publish(self,mid): self.notify(mid)
+        broker=Broker()
+        broker.notify=install_research_routes(app,store,broker,registry=registry)
+        broker.notify(mid)
+        async with asyncio.timeout(3):
+            while not any(j['status']=='completed' for j in store.objects(mid,'job')):await asyncio.sleep(.01)
+        jobs=store.objects(mid,'job'); assert len(jobs)==1 and jobs[0]['automatic'] and not jobs[0]['public_web']
+        context=jobs[0]['live_context']; assert any(x.get('record_id')==frame['id'] for x in context)
+        assert any(x.get('segment_id')==store.transcript(mid)[0]['id'] for x in context)
+        broker.notify(mid); await asyncio.sleep(.08); assert len(store.objects(mid,'job'))==1
+        await app.state.shutdown_agents()
+    asyncio.run(trial())

@@ -19,20 +19,35 @@ The NVIDIA streaming CLI ran for 1,778 seconds and made 343 substitutions, 289 d
 
 These are previously published development measurements, reproduced in [the public predecessor revision](https://github.com/alinik24/turncite/tree/066923a8a212ba9c01b6606a989a6fe529ea29d7). They measure one English recording. They cannot establish speaker accuracy, latency in a real hybrid meeting or multilingual superiority.
 
-## Next acceptance measurements
+## December 18, 2026: real multilingual and overlapping speech
 
-| Measurement | Status |
-|---|---|
-| English, German and Persian code-switched recording, two or more speakers | Pending real-audio corpus and timed reference |
-| WER by language and code-switched span | Pending |
-| Speaker-attributed WER (cpWER) and diarization error rate (DER) | Pending |
-| First partial latency and final segment delay | Pending paced physical/replay trial |
-| Native microphone + Windows WASAPI loopback, device-change handling and flush | Pending physical Windows test |
-| Rolling audio refinement with a qualified timed ASR endpoint | Pending real-model acceptance |
-| AMI overlapping-speaker evaluation | Previous run timed out; no score |
+The human-recorded [ASR Code Switch benchmark](https://huggingface.co/datasets/Perle-ai/ASR_Code_Switch) provides mixed-language speech with reference transcripts. A fixed development sample contains rows 0–9 (German/English) and 900–909 (Persian/English), 147.8 seconds and 332 Unicode-normalized reference words. Rows 10–14 and 910–914 form a separate 67.6-second holdout. Audio alone goes to the recognizer. Orthographic normalization preserves the writing systems and does not translate or transliterate English terms.
 
-The existing AMI scorer now also accepts timed Unicode word references and computes multilingual WER/cpWER and zero-collar, overlap-inclusive DER from reference and hypothesis RTTM files. Its synthetic scoring cases pass. The existing below-15% WER goal remains open. Use the same audio, reference and segmentation protocol across backends. Report failures and timeouts with scores rather than silently omitting examples.
+| System | DE/EN WER | FA/EN WER | Aggregate WER | Scope |
+|---|---:|---:|---:|---|
+| Whisper large-v3, configured endpoint | 3.11% | 35.97% | 16.87% | Development, no timed segments |
+| faster-whisper large-v3, configured endpoint | 3.11% | 35.25% | 16.57% | Development, timed segments |
+| faster-whisper with language/script prompt for Persian, DE baseline | 3.11% | 25.90% | 12.65% | Development, known pair |
+| Qwen3-ASR 0.6B ONNX Q8 | 15.03% | 85.61% | 44.58% | Development, Windows CPU |
+| Qwen3-ASR 1.7B Q8, OpenASR 0.2.4 | 5.70% | 53.96% | 25.90% | Development, Windows CPU, 97.6 s processing |
+| faster-whisper generic script prompt | 4.49% | 41.03% | 21.56% | Holdout, no known pair |
+
+English terms written phonetically in Persian were a recurrent source of errors. A constrained span-restoration experiment reached 20.14% FA/EN on development and 32.05% on holdout. Neither the prompted route nor the restoration experiment clears the per-pair 15% gate. These are isolated code-switched utterances, so multilingual overlapping dialogue still needs evaluation. See the [benchmark paper](https://arxiv.org/abs/2605.19069).
+
+The [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) provides four-speaker meetings with speaker-attributed words and time intervals. We tested fixed 30-second excerpts of ES2004a from a mixed channel, using word starts within each excerpt for references. DER uses annotated speaker segments, zero collar and includes overlap. Speaker permutation is optimized independently for cpWER. The OpenASR speaker time intervals are native approximate segments.
+
+| System / excerpt | WER | cpWER | DER | Annotated word overlap |
+|---|---:|---:|---:|---:|
+| Nemotron 3.5 + Nemotron 3, 570–600 s | 40.88% | 48.18% | — | 9.59 s |
+| MOSS Transcribe Diarize Q8, 570–600 s | 24.09% | 11.68% | 37.14% | 9.59 s |
+| MOSS Transcribe Diarize Q8, 810–840 s | 20.91% | 11.82% | 40.15% | 8.87 s |
+
+The MOSS run used [OpenASR 0.2.4](https://github.com/QuintinShaw/openasr/releases/tag/v0.2.4), released on December 18, and returned four anonymous speaker groups per excerpt in 66.5 seconds combined on a Windows CPU. It returned zero concurrent word intervals in both excerpts. Its cpWER clears 15%, but its ordinary WER and missed overlap remain gating issues. Its English/German pack does not currently list Persian support. [Upstream MOSS model](https://github.com/OpenMOSS/MOSS-Transcribe-Diarize).
+
+The live rolling refinement endpoint returned eight timed alternatives for a separate 45-second real workshop recording, stored with audio provenance. Windows OCR and a qualified vision endpoint interpreted one controlled technical-board image. The automatic researcher combined its OCR text with a stored speech turn, identified the undefined latency measurement methodology, and returned draft questions linked to the source revision. These checks cover model transport, changed-frame processing, and evidence persistence. Physical webcam, screen sharing, mixed-source capture and multilingual speaker overlap in the same live meeting remain open.
 
 ## Reproduce
 
 Use the [streaming comparison instructions](CONTRIBUTING.md#reproduce-the-streaming-comparison), the [AMI scoring harness](scripts/score_ami.py), the [application replay](scripts/replay_local.py), and the [benchmark source recording](REPLAY_EVIDENCE.json). Keep sensitive recordings, transcripts and model files outside tracked paths. Publish aggregate metrics and share redistributable fixtures where possible.
+
+Run the code-switch comparison with `python -m scripts.benchmark_code_switch --model PROVIDER::MODEL --directory work/code-switch --offset 0 --offset 900 --count 10`. Use a separate output directory, offsets 10 and 910, and count 5 for holdout. Results retain the audio SHA-256, timing availability, reference and error counts locally.

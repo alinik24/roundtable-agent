@@ -57,3 +57,41 @@ def test_visual_route_permissions(visual_app):
     assert send().status_code==403
     store.put(mid,'meeting',{**store.meeting(mid),'capture_consent_confirmed':False},mid)
     assert send().status_code==403
+
+
+def test_changed_visual_context_is_saved_with_lane_and_digest(visual_app, monkeypatch):
+    import hashlib
+    async def read(_): return 'Project architecture'
+    monkeypatch.setattr(visual,'read_text',read)
+    client,path,data,r,key,store,mid=visual_app
+    headers={'content-type':'image/jpeg','x-store-observation':'1'}
+    for source in ('screen','camera'):
+        response=client.post(path+source,content=data,headers=headers)
+        assert response.status_code==200
+        assert response.json()['observation_id']
+        assert not client.post(path+source,content=data,headers=headers).json()['read']
+    observed=store.objects(mid,'visual_observation')
+    assert [item['capture_source'] for item in observed]==['screen','camera']
+    assert all(item['frame_sha256']==hashlib.sha256(data).hexdigest() for item in observed)
+    store.put(mid,'meeting',{**store.meeting(mid),'processing_consent_confirmed':False},mid)
+    client.post(path+'image',content=data,headers=headers)
+    assert len(store.objects(mid,'visual_observation'))==2
+
+
+def test_automatic_changed_frame_uses_qualified_model(visual_app, monkeypatch):
+    async def read(_):return 'Title'
+    monkeypatch.setattr(visual,'read_text',read)
+    client,path,data,r,key,store,mid=visual_app
+    r.runtime['automatic_vision']=True
+    record_probe(r.state,dict(model_key=key,capability='chat',ok=True,at=time.time()))
+    headers={'content-type':'image/jpeg','x-store-observation':'1'}
+    response=client.post(path+'screen',content=data,headers=headers)
+    assert response.json()['vision_queued']
+    deadline=time.monotonic()+2
+    while not any(x['source']=='vision_model_draft' for x in store.objects(mid,'visual_observation')) and time.monotonic()<deadline: time.sleep(.02)
+    observations=store.objects(mid,'visual_observation')
+    assert [item['source'] for item in observations]==['local_visual_ocr','vision_model_draft']
+    assert observations[-1]['body']=='Diagram'
+    assert not client.post(path+'screen',content=data,headers=headers).json()['read']
+    store.put(mid,'meeting',{**store.meeting(mid),'processing_consent_confirmed':False},mid)
+    assert not client.post(path+'camera',content=data,headers=headers).json()['vision_queued']
