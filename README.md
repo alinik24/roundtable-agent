@@ -56,7 +56,7 @@ Review the [Qwen3-ASR export](https://huggingface.co/mccma/sherpa-onnx-qwen3-asr
 
 Open [the speech workspace](http://127.0.0.1:8766). Confirm participant agreement, choose sources, record a short exchange and stop. Check the last words before closing. This experimental path processes eight-second windows plus context and inference time. It can miss short turns or repeat words at boundaries.
 
-For the separate [WhisperLiveKit](https://github.com/QuentinFuxa/WhisperLiveKit) path, run `.\scripts\Setup-ASR.ps1` then `.\scripts\Start-MeetingStack.ps1 -Model base`. This uses a separate environment and downloads model weights. Splitting microphone and shared sound alone does not identify speakers.
+For the separate [WhisperLiveKit](https://github.com/QuentinFuxa/WhisperLiveKit) path, run `.\scripts\Setup-ASR.ps1` then `.\scripts\Start-MeetingStack.ps1 -Model base`. This uses a separate environment and downloads model weights. On an NVIDIA Windows system, `Setup-ASR.ps1 -Gpu` installs the isolated CUDA 12 and cuDNN 9 inference libraries. Automatic device selection checks those libraries before enabling GPU inference. Splitting microphone and shared sound alone does not identify speakers.
 
 ### NVIDIA streaming preview on Windows x64
 
