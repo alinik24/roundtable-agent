@@ -34,3 +34,27 @@ def test_native_start_stop_uses_existing_meeting_and_job(tmp_path, monkeypatch):
             time.sleep(.02)
         assert app.state.store.get(job['id'], 'job')['status'] == 'completed'
         assert client.post(f'/api/meetings/{mid}/close').status_code == 200
+
+
+def test_native_capture_selects_only_consented_recent_speech_models(tmp_path, monkeypatch):
+    from meeting_stack.config import Registry
+    from meeting_stack.transport import record_probe
+    monkeypatch.setenv('MEETING_STATE_DIR', str(tmp_path))
+    monkeypatch.setattr('meeting_stack.native_session.importlib', SimpleNamespace(util=SimpleNamespace(find_spec=lambda name: True)))
+    monkeypatch.setattr('meeting_stack.native_session.shutil', SimpleNamespace(which=lambda name: name))
+    registry = Registry()
+    key = 'localasr::shenava-rizeh-v1.5-int8'
+    async def execute(self, job, port):
+        self.update(job, status='completed')
+        self.mid = None
+    monkeypatch.setattr(NativeCapture, 'execute', execute)
+    with TestClient(create_app(registry), base_url='http://127.0.0.1') as client:
+        mid = client.post('/api/meetings', json={'title':'Fixture','allowed_providers':['localasr'],
+                          'capture_consent_confirmed':True,'processing_consent_confirmed':True}).json()['id']
+        path=f'/api/meetings/{mid}/native-capture/start'
+        assert client.post(path,json={'sources':['microphone'],'refinement_model':key}).status_code==400
+        record_probe(registry.state,{'model_key':key,'capability':'stt','ok':True,'at':time.time()})
+        result=client.post(path,json={'sources':['microphone'],'refinement_model':key})
+        assert result.status_code==200 and result.json()['refinement_model']==key
+        models=client.get('/api/models').json()['models']
+        assert next(model for model in models if model['key']==key)['recent_stt_probe']

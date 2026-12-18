@@ -242,7 +242,7 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
                               'build':runtime_build.report(),'active_captures':len(active_captures)}
     @app.get('/api/models')
     async def models():
-        return {'speech_backend':r.runtime.get('asr_backend','wlk'),'models':[{**m,'enabled':m['key'] not in r.disabled_models,'recent_chat_probe':recent_probe(r.state,m['key'])} for m in r.models.values()],
+        return {'speech_backend':r.runtime.get('asr_backend','wlk'),'models':[{**m,'enabled':m['key'] not in r.disabled_models,'recent_chat_probe':recent_probe(r.state,m['key']), 'recent_stt_probe':m['capability']=='stt' and recent_probe(r.state,m['key'],'stt')} for m in r.models.values()],
                 'vision_model':r.runtime.get('vision_model'),'routes':r.routes,'keys':r.key_status(),'unresolved':r.catalog['unresolved_identities'],
                 'default_allowed_providers':list(r.runtime.get('default_allowed_providers',['ollama','llamacpp']))}
     @app.get('/api/meetings')

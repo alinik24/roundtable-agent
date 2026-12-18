@@ -8,12 +8,14 @@ from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .config import PolicyError
-from .store import has_capture_consent
+from .store import has_capture_consent, has_processing_consent
+from .transport import recent_probe
 
 
 class CaptureInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
     sources: list[Literal['microphone', 'system']] = Field(min_length=1, max_length=2)
+    refinement_model: str | None = Field(default=None, max_length=200)
 
 
 class NativeCapture:
@@ -47,7 +49,7 @@ class NativeCapture:
                 async def run(lane):
                     try:
                         return await run_lane(lane, job['meeting_id'], port, self.stop_event,
-                                              self.registry.runtime.get('native_refinement_model'))
+                                              job.get('refinement_model'))
                     except Exception:
                         self.stop_event.set()
                         raise
@@ -79,10 +81,20 @@ class NativeCapture:
                 raise PolicyError('capture_already_running')
             if not importlib.util.find_spec('pyaudiowpatch') or not shutil.which('ffmpeg'):
                 raise PolicyError('native_capture_requires_pyaudiowpatch_and_ffmpeg')
+            refinement_model = body.refinement_model
+            if refinement_model is None:
+                refinement_model = self.registry.runtime.get('native_refinement_model')
+            if body.refinement_model:
+                if not has_processing_consent(meeting):
+                    raise PolicyError('processing_consent_required')
+                self.registry.authorize(refinement_model, 'stt', allowed_providers=meeting['allowed_providers'], allow_billed=False)
+                if not recent_probe(self.registry.state, refinement_model, 'stt'):
+                    raise PolicyError('refinement_requires_recent_speech_probe')
             self.stop_event = asyncio.Event()
             self.mid = mid
             job = self.store.put(mid, 'job', {'command': 'native_capture', 'status': 'queued',
-                                               'sources': list(dict.fromkeys(body.sources))})
+                                               'sources': list(dict.fromkeys(body.sources)),
+                                               'refinement_model': refinement_model or None})
             self.task = asyncio.create_task(self.execute(job, request.scope['server'][1]))
             self.broker.publish(mid)
             return job
