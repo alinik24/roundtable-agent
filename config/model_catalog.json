@@ -24,6 +24,14 @@
       "billed": false,
       "data_location": "this device",
       "concurrency": 1
+    },
+    "openasr": {
+      "base_url": "http://127.0.0.1:8014/v1",
+      "key_env": null,
+      "hermes_slug": null,
+      "billed": false,
+      "data_location": "this device",
+      "concurrency": 1
     }
   },
   "models": [
@@ -35,6 +43,16 @@
       "status": "reported_working",
       "bucket": "default",
       "notes": "Opt-in Persian monolingual audio-window refinement. No speaker identification; code-switch acceptance remains open."
+    },
+    {
+      "key": "openasr::moss-transcribe-diarize-q8",
+      "provider": "openasr",
+      "model": "moss-transcribe-diarize:q8",
+      "capability": "stt",
+      "status": "reported_working",
+      "bucket": "default",
+      "speaker_diarization": true,
+      "notes": "Opt-in offline MOSS refinement. Anonymous, window-relative speakers and native approximate timing. Mixed-channel overlap gate remains open; Persian not supported."
     }
   ],
   "unresolved_identities": []

@@ -34,7 +34,7 @@ def test_local_qualification(tmp_path,monkeypatch,rotate):
     'http://127.0.0.1:8080/v1?token=sample','http://127.0.0.1:8080#fragment',
     'http://127.0.0.1:0','http://127.0.0.1:invalid','http://localhost:8000',
 ])
-@pytest.mark.parametrize('provider', ['ollama', 'localasr'])
+@pytest.mark.parametrize('provider', ['ollama', 'localasr', 'openasr'])
 def test_local_endpoints_stay_on_loopback(bad, provider):
     from meeting_stack.config import check_endpoint, PolicyError
     with pytest.raises(PolicyError):

@@ -44,3 +44,19 @@ def test_audio_refinement_preserves_live_revision(tmp_path):
             assert (await client.post(path, **args)).json()['id'] == data['id']
             assert len(calls) == 1
     asyncio.run(trial())
+
+
+def test_native_approximate_interjections_are_preserved_without_auto_correction():
+    import pytest
+    from meeting_stack.config import PolicyError
+    from meeting_stack.refinement import timed_alternatives, unique_match
+    response={'segments':[{'start':1.2,'end':1.2,'text':'Yes','speaker':'SPEAKER_04'},
+                          {'start':1.2,'end':2.8,'text':'Continue','speaker':'SPEAKER_01'}]}
+    with pytest.raises(PolicyError, match='invalid_refinement_segment'):
+        timed_alternatives(response,30000)
+    response['timeline_quality']='native_approximate'
+    result=timed_alternatives(response,30000)
+    assert result[0]['point_timestamp'] and result[0]['speaker_label']=='SPEAKER_04'
+    assert result[0]['start_ms']==result[0]['end_ms']==1200
+    assert result[1]['timing_quality']=='native_approximate'
+    assert not unique_match(result[:1],[{'id':'one','start_ms':1000,'end_ms':1400}])

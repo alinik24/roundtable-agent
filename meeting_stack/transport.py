@@ -197,10 +197,20 @@ class ModelClient:
                     if fixture.stat().st_size > 20*1024*1024:
                         raise PolicyError('fixture_too_large')
                     with fixture.open('rb') as fh:
+                        parameters = {'model':m['model']}
+                        if m.get('speaker_diarization'):
+                            parameters.update(response_format='verbose_json', diarize='true')
                         res = await self._request(m['provider'], '/audio/transcriptions',
-                            data={'model':m['model']},files={'file':(fixture.name,fh)},timeout=timeout)
-                    text=res.json().get('text','')
+                            data=parameters,files={'file':(fixture.name,fh)},timeout=timeout,
+                            bucket=m.get('bucket','default'))
+                    payload = res.json()
+                    text = payload.get('text','')
                     result.update(ok=bool(text.strip()), human_transcript_review_required=True)
+                    if m.get('speaker_diarization'):
+                        speaker_labels = {row['speaker'] for row in payload.get('segments', [])
+                                          if isinstance(row, dict) and isinstance(row.get('speaker'), str)
+                                          and row['speaker'] not in ('', 'unknown')}
+                        result.update(ok=result['ok'] and bool(speaker_labels), speaker_groups=len(speaker_labels))
                 else:
                     raise PolicyError('modality_adapter_not_implemented')
         except (PolicyError, TransportError) as exc:

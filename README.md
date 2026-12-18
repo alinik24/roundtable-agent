@@ -68,6 +68,12 @@ python -m scripts.shenava_sidecar path-to-models
 
 Allow the `localasr` provider in the applicable meeting and use `localasr::shenava-rizeh-v1.5-int8` as the explicitly selected native refinement model after a successful real speech probe. The service returns audio-window alternatives using bounded, low-energy chunk boundaries and anonymous speaker labels. The default multilingual path remains appropriate for code-switched input. See the [monolingual and code-switch benchmarks](BENCHMARKS.md).
 
+### Optional MOSS speaker-attributed refinement
+
+On a computer with sufficient RAM, install the upstream [OpenASR 0.2.4](https://github.com/QuintinShaw/openasr/releases/tag/v0.2.4) runtime and its `moss-transcribe-diarize:q8` pack. Start the upstream loopback service on `127.0.0.1:8014` using `openasr serve --addr 127.0.0.1:8014 --model moss-transcribe-diarize:q8`. Use an isolated OpenASR home without enrolled voice profiles when anonymous labels are required.
+
+Allow the `openasr` provider in the applicable meeting and select `openasr::moss-transcribe-diarize-q8` for native audio refinement after a real speech probe. TurnCite retains native anonymous labels and point timestamps as approximate audio-backed alternatives. The model's mixed-channel overlap and Persian accuracy have not cleared the acceptance criteria. See [BENCHMARKS.md](BENCHMARKS.md).
+
 ### NVIDIA streaming preview on Windows x64
 
 This separate option uses [NeMo-Speech.cpp v0.3.1](https://github.com/NVIDIA/NeMo-Speech.cpp/releases/tag/v0.3.1), [Nemotron 3.5 streaming ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) and [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization). Review the upstream licenses before downloading. From the same PowerShell session after installing the base requirements, run

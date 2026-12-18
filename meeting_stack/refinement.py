@@ -25,19 +25,27 @@ def timed_alternatives(response, duration_ms):
     rows = response.get('segments')
     if not isinstance(rows, list) or len(rows) > 500:
         raise PolicyError('refinement_requires_timestamped_segments')
+    approximate = response.get('timeline_quality') == 'native_approximate'
     results = []
     for row in rows:
         try:
             start, end = float(row['start']), float(row['end'])
             text = row['text'].strip()
-            if not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end
-                    <= duration_ms / 1000 + .05 and len(text) <= 5000):
+            if not (math.isfinite(start) and math.isfinite(end) and 0 <= start <= end
+                    <= duration_ms / 1000 + .05 and (start < end or approximate) and len(text) <= 5000):
                 raise ValueError()
         except (KeyError, TypeError, ValueError, AttributeError):
             raise PolicyError('invalid_refinement_segment') from None
         if text:
-            results.append({'start_ms': round(start * 1000), 'end_ms': min(duration_ms, round(end * 1000)),
-                            'text': text, 'speaker_label': str(row.get('speaker', 'unknown'))[:80]})
+            start_ms = min(duration_ms, round(start * 1000))
+            end_ms = min(duration_ms, round(end * 1000))
+            alternative = {'start_ms': start_ms, 'end_ms': end_ms, 'text': text,
+                           'speaker_label': str(row.get('speaker', 'unknown'))[:80]}
+            if approximate:
+                alternative['timing_quality'] = 'native_approximate'
+                if start_ms == end_ms:
+                    alternative['point_timestamp'] = True
+            results.append(alternative)
     return results
 
 
@@ -102,9 +110,12 @@ def install_refinement_routes(app, registry, store, broker, client):
             lines = [line for line in store.transcript(mid) if line['capture_id'] == capture_id
                      and absolute_start <= line['start_ms'] < line['end_ms'] <= absolute_start + duration]
             try:
-                response = await client._request(model['provider'], '/audio/transcriptions',
-                    data={'model': model['model'], 'response_format': 'verbose_json'},
-                    files={'file': ('window.wav', wav_bytes(pcm), 'audio/wav')}, timeout=90)
+                parameters = {'model': model['model'], 'response_format': 'verbose_json'}
+                if model.get('speaker_diarization'):
+                    parameters['diarize'] = 'true'
+                response = await client._request(model['provider'], '/audio/transcriptions', data=parameters,
+                    files={'file': ('window.wav', wav_bytes(pcm), 'audio/wav')}, timeout=90,
+                    bucket=model.get('bucket', 'default'))
             except TransportError as exc:
                 raise PolicyError('refinement_endpoint_' + str(exc)) from None
             try:

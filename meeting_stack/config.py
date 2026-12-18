@@ -55,7 +55,7 @@ def check_endpoint(name, value):
                  and not any(c.isspace() for c in value) and url.port != 0)
     except ValueError:
         raise PolicyError('unsafe_provider_url') from None
-    if name in ('ollama','llamacpp','localasr'):
+    if name in ('ollama','llamacpp','localasr','openasr'):
         valid = valid and url.scheme == 'http' and url.hostname == '127.0.0.1' and url.port is not None
     else:
         valid = valid and url.scheme == 'https'

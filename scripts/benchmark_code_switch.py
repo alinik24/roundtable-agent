@@ -1,4 +1,4 @@
-"""Bounded real-audio EN/DE/FA code-switch benchmark via a configured STT route."""
+"""Bounded real-audio code-switch and monolingual benchmark via a configured STT route."""
 import argparse
 import asyncio
 import hashlib
@@ -18,17 +18,25 @@ from scripts.score_ami import unicode_tokens
 DATASET = 'Perle-ai/ASR_Code_Switch'
 
 
-async def prepare(directory, offset, count):
+async def prepare(directory, offset, count, locale=None):
     rows = []
     async with httpx.AsyncClient(timeout=45, follow_redirects=True) as http:
         response = await http.get('https://datasets-server.huggingface.co/rows', params={
-            'dataset': DATASET, 'config': 'default', 'split': 'train', 'offset': offset, 'length': count})
+            'dataset': 'mteb/fleurs' if locale else DATASET, 'config': locale or 'default',
+            'split': 'test' if locale else 'train', 'offset': offset, 'length': count})
         response.raise_for_status()
-        for entry in response.json()['rows']:
+        entries = response.json()['rows']
+        if len(entries) != count:
+            raise ValueError('Requested sample is incomplete')
+        for entry in entries:
             row, index = entry['row'], entry['row_idx']
-            if not ('German' in row['language_pair'] or 'Persian' in row['language_pair']):
-                raise ValueError('Dataset ordering changed; choose the German/Persian-English rows explicitly')
-            destination = directory / f'{index}.wav'
+            if locale:
+                pair, identifier, transcript = locale, f'{locale}-{index}', row['transcription']
+            else:
+                if not ('German' in row['language_pair'] or 'Persian' in row['language_pair']):
+                    raise ValueError('Dataset ordering changed; choose the German/Persian-English rows explicitly')
+                pair, identifier, transcript = ('de-en' if 'German' in row['language_pair'] else 'fa-en'), index, row['transcript']
+            destination = directory / f'{identifier}.wav'
             if not destination.exists():
                 audio = await http.get(row['audio'][0]['src'])
                 audio.raise_for_status()
@@ -36,8 +44,8 @@ async def prepare(directory, offset, count):
                                 '-ar', '16000', '-y', str(destination)], input=audio.content, timeout=30, check=True)
             with wave.open(str(destination)) as pcm:
                 seconds = pcm.getnframes()/pcm.getframerate()
-            rows.append({'id': index, 'pair': 'de-en' if 'German' in row['language_pair'] else 'fa-en',
-                         'reference': row['transcript'], 'audio_seconds': seconds,
+            rows.append({'id': identifier, 'pair': pair,
+                         'reference': transcript, 'audio_seconds': seconds,
                          'audio_sha256': hashlib.sha256(destination.read_bytes()).hexdigest()})
     return rows
 
@@ -48,8 +56,9 @@ async def benchmark(args):
     model = registry.authorize(args.model, 'stt', allow_billed=False)
     client = ModelClient(registry)
     rows = []
-    for offset in args.offset:
-        rows.extend(await prepare(args.directory, offset, args.count))
+    for locale in (args.locale or [None]):
+        for offset in args.offset:
+            rows.extend(await prepare(args.directory, offset, args.count, locale))
     rate = registry.providers[model['provider']].get('requests_per_minute', {}).get(model['bucket'])
     spacing = 60/rate+.2 if rate else 0
     output = []
@@ -58,6 +67,8 @@ async def benchmark(args):
             params = {'model': model['model'], 'response_format': 'verbose_json'}
             if args.prompt:
                 params['prompt'] = args.prompt
+            if args.language:
+                params['language'] = args.language
             data = (args.directory / f'{row["id"]}.wav').read_bytes()
             start = time.monotonic()
             try:
@@ -80,7 +91,7 @@ async def benchmark(args):
                 await asyncio.sleep(spacing)
     finally:
         await client.close()
-    for pair in ('de-en','fa-en','all'):
+    for pair in [*dict.fromkeys(x['pair'] for x in rows), 'all']:
         complete = [x for x in output if 'reference_words' in x and (pair=='all' or x['pair']==pair)]
         expected = [x for x in rows if pair=='all' or x['pair']==pair]
         n = sum(x['reference_words'] for x in complete)
@@ -96,6 +107,9 @@ def main():
     parser.add_argument('--offset', type=int, action='append', required=True)
     parser.add_argument('--count', type=int, default=5, choices=range(1,21), metavar='1-20')
     parser.add_argument('--prompt', help='Optional generic STT prompt, independent of reference text')
+    parser.add_argument('--language', choices=('en','de','fa'), help='Optional known-language hint')
+    parser.add_argument('--locale', action='append', choices=('en_us','de_de','fa_ir'),
+                        help='Use the FLEURS test split instead of the code-switch corpus; repeat for multiple locales')
     args = parser.parse_args()
     if any(offset<0 or offset+args.count>1200 for offset in args.offset): parser.error('Invalid dataset offset')
     asyncio.run(benchmark(args))
